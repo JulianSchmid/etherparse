@@ -440,16 +440,19 @@ impl ArpPacket {
         let mut start = [0u8; 8];
         reader.read_exact(&mut start[..])?;
 
+        // The buffers are zero initialized (and not left uninitialized) as
+        // they are handed to the reader as `&mut [u8]`, which must only
+        // point to initialized memory.
         let mut result = ArpPacket {
             hw_addr_type: ArpHardwareId(u16::from_be_bytes([start[0], start[1]])),
             proto_addr_type: EtherType(u16::from_be_bytes([start[2], start[3]])),
             hw_addr_size: start[4],
             proto_addr_size: start[5],
             operation: ArpOperation(u16::from_be_bytes([start[6], start[7]])),
-            sender_hw_addr_buf: [const { MaybeUninit::uninit() }; 255],
-            sender_protocol_addr_buf: [const { MaybeUninit::uninit() }; 255],
-            target_hw_addr_buf: [const { MaybeUninit::uninit() }; 255],
-            target_protocol_addr_buf: [const { MaybeUninit::uninit() }; 255],
+            sender_hw_addr_buf: [const { MaybeUninit::new(0) }; 255],
+            sender_protocol_addr_buf: [const { MaybeUninit::new(0) }; 255],
+            target_hw_addr_buf: [const { MaybeUninit::new(0) }; 255],
+            target_protocol_addr_buf: [const { MaybeUninit::new(0) }; 255],
         };
 
         {
