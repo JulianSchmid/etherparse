@@ -1,5 +1,9 @@
 # Changelog:
 
+## Unreleased
+
+* Fixed `ArpPacket::read` passing uninitialized memory to the reader as `&mut [u8]` (#174).
+
 ## 0.15.0
 
 * Added Linux SLL Support (thanks to @RabadanDotDev)
