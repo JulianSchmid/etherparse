@@ -116,7 +116,7 @@ It is also possible to only slice one packet layer:
 * [`TcpSlice::from_slice`](https://docs.rs/etherparse/0.21.2/etherparse/struct.TcpSlice.html#method.from_slice)
 * [`Icmpv4Slice::from_slice`](https://docs.rs/etherparse/0.21.2/etherparse/struct.Icmpv4Slice.html#method.from_slice)
 * [`Icmpv6Slice::from_slice`](https://docs.rs/etherparse/0.21.2/etherparse/struct.Icmpv6Slice.html#method.from_slice)
-* [`IgmpSlice::from_slice`](https://docs.rs/etherparse/0.21.2/etherparse/struct.IgmpSlice.html#method.from_slice)
+* [`IgmpSlice::from_slice`](https://docs.rs/etherparse/0.21.2/etherparse/enum.IgmpSlice.html#method.from_slice)
 
 The resulting data types allow access to both the header(s) and the payload of the layer
 and will automatically limit the length of payload if the layer has a length field limiting the
