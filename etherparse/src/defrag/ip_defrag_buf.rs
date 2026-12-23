@@ -108,6 +108,7 @@ impl IpDefragBuf {
         }
 
         // get enough memory to store the de-fragmented
+        let data_offset = usize::from(offset.byte_offset());
         let required_len = usize::from(end);
         if self.data.len() < required_len {
             if self.data.capacity() < required_len
@@ -118,13 +119,13 @@ impl IpDefragBuf {
             {
                 return Err(AllocationFailure { len: required_len });
             }
-            // zero fill so gaps never expose uninitialized or stale bytes
-            self.data.resize(required_len, 0);
+            // set size to the start of the data
+            // (auto inserts zeroes if there is a hole)
+            self.data.resize(data_offset, 0);
+            self.data.extend_from_slice(payload);
+        } else {
+            self.data[data_offset..required_len].copy_from_slice(payload);
         }
-
-        // insert new data
-        let data_offset = usize::from(offset.byte_offset());
-        self.data[data_offset..data_offset + payload.len()].copy_from_slice(payload);
 
         // update sections
         let mut new_section = IpFragRange {
@@ -146,11 +147,7 @@ impl IpDefragBuf {
         // set end
         if false == more_fragments {
             self.end = Some(end);
-            // restrict the length based on the length
-            unsafe {
-                // SAFETY: Safe as the length has previously been checked to be at least "end" long
-                self.data.set_len(usize::from(end));
-            }
+            self.data.truncate(required_len);
         }
 
         Ok(())
@@ -269,6 +266,16 @@ mod test {
             }
             let (payload, _) = buffer.take_bufs();
             assert_eq!(&payload, &sequence(0,16*3));
+        }
+
+        // partial overlap at then end + buffer size increase
+        {
+            let mut buffer = IpDefragBuf::new(IpNumber::UDP, vec![0xff; 64], Vec::new());
+            buffer.add(IpFragOffset::try_new(0).unwrap(), true, &[1; 16]).unwrap();
+            buffer.add(IpFragOffset::try_new(1).unwrap(), false, &[2; 13]).unwrap();
+            assert_eq!(&buffer.data()[..8], &[1; 8]);
+            assert_eq!(&buffer.data()[8..], &[2; 13]);
+            assert!(buffer.is_complete());
         }
 
         // reverse order
