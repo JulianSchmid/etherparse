@@ -183,6 +183,7 @@ mod test {
                     ArpHardwareId::IEEE80211_RADIOTAP,
                     ArpHardwareId::FRAD,
                     ArpHardwareId::ETHERNET,
+                    ArpHardwareId::PPP,
                 ].iter().any(|&x| *v == x.0)
             )
         ) {

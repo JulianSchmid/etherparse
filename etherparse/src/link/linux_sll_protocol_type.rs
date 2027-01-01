@@ -34,12 +34,13 @@ pub enum LinuxSllProtocolType {
 }
 
 impl LinuxSllProtocolType {
-    pub const SUPPORTED_ARPHWD: [ArpHardwareId; 5] = [
+    pub const SUPPORTED_ARPHWD: [ArpHardwareId; 6] = [
         ArpHardwareId::NETLINK,
         ArpHardwareId::IPGRE,
         ArpHardwareId::IEEE80211_RADIOTAP,
         ArpHardwareId::FRAD,
         ArpHardwareId::ETHERNET,
+        ArpHardwareId::PPP,
     ];
 
     pub fn change_value(&mut self, value: u16) {
@@ -75,10 +76,12 @@ impl TryFrom<(ArpHardwareId, u16)> for LinuxSllProtocolType {
             }
             ArpHardwareId::IEEE80211_RADIOTAP => Ok(LinuxSllProtocolType::Ignored(protocol_type)),
             ArpHardwareId::FRAD => Ok(LinuxSllProtocolType::Ignored(protocol_type)),
-            ArpHardwareId::ETHERNET => match LinuxNonstandardEtherType::try_from(protocol_type) {
-                Ok(v) => Ok(LinuxSllProtocolType::LinuxNonstandardEtherType(v)),
-                Err(_) => Ok(LinuxSllProtocolType::EtherType(EtherType(protocol_type))),
-            },
+            ArpHardwareId::ETHERNET | ArpHardwareId::PPP => {
+                match LinuxNonstandardEtherType::try_from(protocol_type) {
+                    Ok(v) => Ok(LinuxSllProtocolType::LinuxNonstandardEtherType(v)),
+                    Err(_) => Ok(LinuxSllProtocolType::EtherType(EtherType(protocol_type))),
+                }
+            }
             _ => Err(err::linux_sll::HeaderError::UnsupportedArpHardwareId {
                 arp_hardware_type: arp_hardware_id,
             }),
@@ -131,6 +134,19 @@ mod test {
         );
         assert_eq!(
             LinuxSllProtocolType::try_from((ArpHardwareId::ETHERNET, u16::from(EtherType::IPV4))),
+            Ok(LinuxSllProtocolType::EtherType(EtherType::IPV4))
+        );
+        assert_eq!(
+            LinuxSllProtocolType::try_from((
+                ArpHardwareId::PPP,
+                u16::from(LinuxNonstandardEtherType::N802_3)
+            )),
+            Ok(LinuxSllProtocolType::LinuxNonstandardEtherType(
+                LinuxNonstandardEtherType::N802_3
+            ))
+        );
+        assert_eq!(
+            LinuxSllProtocolType::try_from((ArpHardwareId::PPP, u16::from(EtherType::IPV4))),
             Ok(LinuxSllProtocolType::EtherType(EtherType::IPV4))
         );
     }
