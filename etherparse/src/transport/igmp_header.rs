@@ -549,7 +549,7 @@ impl IgmpHeader {
 #[cfg(test)]
 mod test {
     use crate::*;
-    use alloc::{format, vec, vec::Vec};
+    use alloc::{vec, vec::Vec};
     use proptest::prelude::*;
 
     #[test]

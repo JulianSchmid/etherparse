@@ -159,7 +159,7 @@ mod test {
         // debug
         {
             let a = MacsecShortLen(2);
-            assert_eq!(format!("{:?}", a), format!("MacsecShortLen(2)"));
+            assert_eq!(format!("{:?}", a), "MacsecShortLen(2)");
         }
 
         // ord & partial ord

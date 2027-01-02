@@ -422,7 +422,7 @@ mod test {
         TcpOptionElement::*,
         *,
     };
-    use alloc::{format, vec::Vec};
+    use alloc::format;
     use proptest::prelude::*;
 
     proptest! {
@@ -460,7 +460,7 @@ mod test {
                 };
 
                 let slice = TcpHeaderSlice::from_slice(&bytes[..]).unwrap();
-                assert_eq!(slice.slice(), &bytes[..header.header_len() as usize]);
+                assert_eq!(slice.slice(), &bytes[..header.header_len()]);
                 assert_eq!(slice.to_header(), header);
             }
 
@@ -480,7 +480,7 @@ mod test {
             // length error
             {
                 let bytes = header.to_bytes();
-                for len in 0..(header.header_len() as usize) {
+                for len in 0..header.header_len() {
                     assert_eq!(
                         TcpHeaderSlice::from_slice(&bytes[..len])
                             .unwrap_err(),
@@ -488,9 +488,9 @@ mod test {
                             required_len: if len < TcpHeader::MIN_LEN {
                                 TcpHeader::MIN_LEN
                             } else {
-                                header.header_len() as usize
+                                header.header_len()
                             },
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::TcpHeader,
                             layer_start_offset: 0,
@@ -677,9 +677,8 @@ mod test {
         {
             // write the tcp header
             let tcp: TcpHeader = Default::default();
-            let len = (core::u16::MAX - tcp.header_len_u16()) as usize + 1;
-            let mut tcp_payload = Vec::with_capacity(len);
-            tcp_payload.resize(len, 0);
+            let len = (u16::MAX - tcp.header_len_u16()) as usize + 1;
+            let tcp_payload = alloc::vec![0; len];
             let ip_header = Ipv4Header::new(0, 0, ip_number::TCP, [0; 4], [0; 4]).unwrap();
 
             // setup slices
@@ -693,7 +692,7 @@ mod test {
                 tcp_slice.calc_checksum_ipv4(&ip_slice, &tcp_payload),
                 Err(ValueTooBigError {
                     actual: len,
-                    max_allowed: usize::from(core::u16::MAX - tcp.header_len_u16()),
+                    max_allowed: usize::from(u16::MAX - tcp.header_len_u16()),
                     value_type: ValueType::TcpPayloadLengthIpv4,
                 })
             );
@@ -781,9 +780,8 @@ mod test {
         {
             // write the tcp header
             let tcp: TcpHeader = Default::default();
-            let len = (core::u16::MAX - tcp.header_len_u16()) as usize + 1;
-            let mut tcp_payload = Vec::with_capacity(len);
-            tcp_payload.resize(len, 0);
+            let len = (u16::MAX - tcp.header_len_u16()) as usize + 1;
+            let tcp_payload = alloc::vec![0; len];
 
             // setup slices
             let tcp_buffer = tcp.to_bytes();
@@ -793,7 +791,7 @@ mod test {
                 tcp_slice.calc_checksum_ipv4_raw([0; 4], [0; 4], &tcp_payload),
                 Err(ValueTooBigError {
                     actual: len,
-                    max_allowed: usize::from(core::u16::MAX - tcp.header_len_u16()),
+                    max_allowed: usize::from(u16::MAX - tcp.header_len_u16()),
                     value_type: ValueType::TcpPayloadLengthIpv4,
                 })
             );
@@ -856,7 +854,7 @@ mod test {
         {
             //write the udp header
             let tcp: TcpHeader = Default::default();
-            let len = (core::u32::MAX - tcp.header_len() as u32) as usize + 1;
+            let len = (u32::MAX - tcp.header_len() as u32) as usize + 1;
 
             //lets create a slice of that size that points to zero
             //(as most systems can not allocate blocks of the size of u32::MAX)
@@ -880,6 +878,7 @@ mod test {
             };
 
             // setup slices
+            use alloc::vec::Vec;
             let mut ip_buffer = Vec::new();
             ip_header.write(&mut ip_buffer).unwrap();
             let ip_slice = Ipv6HeaderSlice::from_slice(&ip_buffer[..]).unwrap();
@@ -890,10 +889,10 @@ mod test {
 
             // check for an error during checksum calc
             assert_eq!(
-                tcp_slice.calc_checksum_ipv6(&ip_slice, &tcp_payload),
+                tcp_slice.calc_checksum_ipv6(&ip_slice, tcp_payload),
                 Err(ValueTooBigError {
                     actual: len,
-                    max_allowed: core::u32::MAX as usize - tcp.header_len() as usize,
+                    max_allowed: u32::MAX as usize - tcp.header_len(),
                     value_type: ValueType::TcpPayloadLengthIpv6,
                 })
             );
@@ -944,7 +943,7 @@ mod test {
         {
             //write the udp header
             let tcp: TcpHeader = Default::default();
-            let len = (core::u32::MAX - tcp.header_len() as u32) as usize + 1;
+            let len = (u32::MAX - tcp.header_len() as u32) as usize + 1;
 
             //lets create a slice of that size that points to zero
             //(as most systems can not allocate blocks of the size of u32::MAX)
@@ -965,11 +964,11 @@ mod test {
                 tcp_slice.calc_checksum_ipv6_raw(
                     [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
                     [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,],
-                    &tcp_payload
+                    tcp_payload
                 ),
                 Err(ValueTooBigError {
                     actual: len,
-                    max_allowed: core::u32::MAX as usize - tcp.header_len() as usize,
+                    max_allowed: u32::MAX as usize - tcp.header_len(),
                     value_type: ValueType::TcpPayloadLengthIpv6,
                 })
             );

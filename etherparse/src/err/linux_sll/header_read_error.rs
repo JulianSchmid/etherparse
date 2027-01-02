@@ -91,7 +91,7 @@ mod test {
         }
         {
             let err = HeaderError::UnsupportedPacketTypeField { packet_type: 1 };
-            assert_eq!(format!("{}", &err), format!("{}", Content(err.clone())));
+            assert_eq!(format!("{}", err), format!("{}", Content(err.clone())));
         }
     }
 

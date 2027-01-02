@@ -14,6 +14,19 @@ struct ComponentTest<'a> {
     payload: &'a [u8],
 }
 
+struct TestHeaders<'a> {
+    arp: &'a ArpPacket,
+    ipv4: &'a Ipv4Header,
+    ipv4_ext: &'a Ipv4Extensions,
+    ipv6: &'a Ipv6Header,
+    ipv6_ext: &'a Ipv6Extensions,
+    udp: &'a UdpHeader,
+    tcp: &'a TcpHeader,
+    icmpv4: &'a Icmpv4Header,
+    icmpv6: &'a Icmpv6Header,
+    igmp: &'a IgmpHeader,
+}
+
 impl<'a> ComponentTest<'a> {
     fn serialize(&self) -> Vec<u8> {
         let mut buffer = Vec::<u8>::with_capacity(
@@ -38,9 +51,8 @@ impl<'a> ComponentTest<'a> {
         );
 
         //fill all the elements
-        match &self.link {
-            Some(header) => header.write(&mut buffer).unwrap(),
-            None => {}
+        if let Some(header) = &self.link {
+            header.write(&mut buffer).unwrap()
         }
         for e in &self.link_exts {
             match e {
@@ -181,11 +193,9 @@ impl<'a> ComponentTest<'a> {
             test.assert_sliced_packet(SlicedPacket::from_ethernet(&buffer).unwrap());
 
             // create unexpected end of slice errors for the different headers
-            for len in test.invalid_ser_lengths() {
-                if let Some(len) = len {
-                    assert!(PacketHeaders::from_ethernet_slice(&buffer[..len]).is_err());
-                    assert!(SlicedPacket::from_ethernet(&buffer[..len]).is_err());
-                }
+            for len in test.invalid_ser_lengths().into_iter().flatten() {
+                assert!(PacketHeaders::from_ethernet_slice(&buffer[..len]).is_err());
+                assert!(SlicedPacket::from_ethernet(&buffer[..len]).is_err());
             }
         }
 
@@ -210,11 +220,9 @@ impl<'a> ComponentTest<'a> {
                 .assert_sliced_packet(SlicedPacket::from_ether_type(ether_type, &buffer).unwrap());
 
             // create unexpected end of slice errors for the different headers
-            for len in ether_down.invalid_ser_lengths() {
-                if let Some(len) = len {
-                    assert!(PacketHeaders::from_ether_type(ether_type, &buffer[..len]).is_err());
-                    assert!(SlicedPacket::from_ether_type(ether_type, &buffer[..len]).is_err());
-                }
+            for len in ether_down.invalid_ser_lengths().into_iter().flatten() {
+                assert!(PacketHeaders::from_ether_type(ether_type, &buffer[..len]).is_err());
+                assert!(SlicedPacket::from_ether_type(ether_type, &buffer[..len]).is_err());
             }
         }
 
@@ -296,11 +304,9 @@ impl<'a> ComponentTest<'a> {
             }
 
             // create unexpected end of slice errors for the different headers
-            for len in ip_down.invalid_ser_lengths() {
-                if let Some(len) = len {
-                    assert!(PacketHeaders::from_ip_slice(&buffer[..len]).is_err());
-                    assert!(SlicedPacket::from_ip(&buffer[..len]).is_err());
-                }
+            for len in ip_down.invalid_ser_lengths().into_iter().flatten() {
+                assert!(PacketHeaders::from_ip_slice(&buffer[..len]).is_err());
+                assert!(SlicedPacket::from_ip(&buffer[..len]).is_err());
             }
 
             // Cooked PPP captures carry IP directly. Exercise each IP composition
@@ -496,25 +502,25 @@ impl<'a> ComponentTest<'a> {
         //payload
         match result.transport.as_ref() {
             Some(TransportSlice::Icmpv4(icmpv4)) => {
-                assert_eq!(&self.payload[..], icmpv4.payload());
+                assert_eq!(self.payload, icmpv4.payload());
             }
             Some(TransportSlice::Icmpv6(icmpv6)) => {
-                assert_eq!(&self.payload[..], icmpv6.payload());
+                assert_eq!(self.payload, icmpv6.payload());
             }
             Some(TransportSlice::Igmp(igmp)) => {
-                assert_eq!(&self.payload[..], igmp.payload());
+                assert_eq!(self.payload, igmp.payload());
             }
             Some(TransportSlice::Udp(udp)) => {
-                assert_eq!(&self.payload[..], udp.payload());
+                assert_eq!(self.payload, udp.payload());
             }
             Some(TransportSlice::Tcp(tcp)) => {
-                assert_eq!(&self.payload[..], tcp.payload());
+                assert_eq!(self.payload, tcp.payload());
             }
             // check ip next
             None => {
                 if let Some(ip) = result.net.as_ref() {
                     assert_eq!(
-                        &self.payload[..],
+                        self.payload,
                         match ip {
                             NetSlice::Ipv4(s) => s.payload.payload,
                             NetSlice::Ipv6(s) => s.payload.payload,
@@ -536,16 +542,7 @@ impl<'a> ComponentTest<'a> {
         &self,
         vlans: &[SingleVlanHeader],
         macsecs: &[MacsecHeader],
-        arp: &ArpPacket,
-        ipv4: &Ipv4Header,
-        ipv4_ext: &Ipv4Extensions,
-        ipv6: &Ipv6Header,
-        ipv6_ext: &Ipv6Extensions,
-        udp: &UdpHeader,
-        tcp: &TcpHeader,
-        icmpv4: &Icmpv4Header,
-        icmpv6: &Icmpv6Header,
-        igmp: &IgmpHeader,
+        headers: &TestHeaders,
     ) {
         // add vlan
         {
@@ -562,14 +559,9 @@ impl<'a> ComponentTest<'a> {
             // run next steps
             test.run();
             if !test.link_exts.is_full() {
-                test.run_link_exts(
-                    vlans, macsecs, arp, ipv4, ipv4_ext, ipv6, ipv6_ext, udp, tcp, icmpv4, icmpv6,
-                    igmp,
-                );
+                test.run_link_exts(vlans, macsecs, headers);
             }
-            test.run_arp(arp);
-            test.run_ipv4(ipv4, ipv4_ext, udp, tcp, icmpv4, icmpv6, igmp);
-            test.run_ipv6(ipv6, ipv6_ext, udp, tcp, icmpv4, icmpv6, igmp);
+            test.run_net(headers);
         }
 
         // add macsec
@@ -587,15 +579,16 @@ impl<'a> ComponentTest<'a> {
             // run next steps
             test.run();
             if !test.link_exts.is_full() {
-                test.run_link_exts(
-                    vlans, macsecs, arp, ipv4, ipv4_ext, ipv6, ipv6_ext, udp, tcp, icmpv4, icmpv6,
-                    igmp,
-                );
+                test.run_link_exts(vlans, macsecs, headers);
             }
-            test.run_arp(arp);
-            test.run_ipv4(ipv4, ipv4_ext, udp, tcp, icmpv4, icmpv6, igmp);
-            test.run_ipv6(ipv6, ipv6_ext, udp, tcp, icmpv4, icmpv6, igmp);
+            test.run_net(headers);
         }
+    }
+
+    fn run_net(&self, headers: &TestHeaders) {
+        self.run_arp(headers.arp);
+        self.run_ipv4(headers);
+        self.run_ipv6(headers);
     }
 
     fn run_arp(&self, arp: &ArpPacket) {
@@ -605,16 +598,9 @@ impl<'a> ComponentTest<'a> {
         test.run();
     }
 
-    fn run_ipv4(
-        &self,
-        ip: &Ipv4Header,
-        ip_exts: &Ipv4Extensions,
-        udp: &UdpHeader,
-        tcp: &TcpHeader,
-        icmpv4: &Icmpv4Header,
-        icmpv6: &Icmpv6Header,
-        igmp: &IgmpHeader,
-    ) {
+    fn run_ipv4(&self, headers: &TestHeaders) {
+        let ip = headers.ipv4;
+        let ip_exts = headers.ipv4_ext;
         // fragmenting
         {
             let mut test = self.clone();
@@ -643,20 +629,13 @@ impl<'a> ComponentTest<'a> {
                 non_frag.protocol = ip_exts.set_next_headers(ip.protocol);
                 NetHeaders::Ipv4(non_frag, ip_exts)
             });
-            test.run_transport(udp, tcp, icmpv4, icmpv6, igmp);
+            test.run_transport(headers);
         }
     }
 
-    fn run_ipv6(
-        &self,
-        ip: &Ipv6Header,
-        ip_exts: &Ipv6Extensions,
-        udp: &UdpHeader,
-        tcp: &TcpHeader,
-        icmpv4: &Icmpv4Header,
-        icmpv6: &Icmpv6Header,
-        igmp: &IgmpHeader,
-    ) {
+    fn run_ipv6(&self, headers: &TestHeaders) {
+        let ip = headers.ipv6;
+        let ip_exts = headers.ipv6_ext;
         // fragmenting
         {
             let mut test = self.clone();
@@ -691,18 +670,11 @@ impl<'a> ComponentTest<'a> {
                 ip.next_header = non_frag.set_next_headers(ip.next_header);
                 NetHeaders::Ipv6(ip, non_frag)
             });
-            test.run_transport(udp, tcp, icmpv4, icmpv6, igmp);
+            test.run_transport(headers);
         }
     }
 
-    fn run_transport(
-        &self,
-        udp: &UdpHeader,
-        tcp: &TcpHeader,
-        icmpv4: &Icmpv4Header,
-        icmpv6: &Icmpv6Header,
-        igmp: &IgmpHeader,
-    ) {
+    fn run_transport(&self, headers: &TestHeaders) {
         // unknown transport layer
         self.run();
 
@@ -714,7 +686,7 @@ impl<'a> ComponentTest<'a> {
                 .unwrap()
                 .try_set_next_headers(ip_number::IGMP)
                 .unwrap();
-            test.transport = Some(TransportHeader::Igmp(igmp.clone()));
+            test.transport = Some(TransportHeader::Igmp(headers.igmp.clone()));
             test.run()
         }
 
@@ -726,7 +698,7 @@ impl<'a> ComponentTest<'a> {
                 .unwrap()
                 .try_set_next_headers(ip_number::UDP)
                 .unwrap();
-            test.transport = Some(TransportHeader::Udp(udp.clone()));
+            test.transport = Some(TransportHeader::Udp(headers.udp.clone()));
             test.run()
         }
 
@@ -738,19 +710,19 @@ impl<'a> ComponentTest<'a> {
                 .unwrap()
                 .try_set_next_headers(ip_number::TCP)
                 .unwrap();
-            test.transport = Some(TransportHeader::Tcp(tcp.clone()));
+            test.transport = Some(TransportHeader::Tcp(headers.tcp.clone()));
             test.run()
         }
 
         // icmpv4
-        if let Some(payload_size) = icmpv4.fixed_payload_size() {
+        if let Some(payload_size) = headers.icmpv4.fixed_payload_size() {
             let mut test = self.clone();
             test.net
                 .as_mut()
                 .unwrap()
                 .try_set_next_headers(ip_number::ICMP)
                 .unwrap();
-            test.transport = Some(TransportHeader::Icmpv4(icmpv4.clone()));
+            test.transport = Some(TransportHeader::Icmpv4(headers.icmpv4.clone()));
             // resize the payload in case it does not have to be as big
             let mut v = Vec::new();
             if payload_size <= test.payload.len() {
@@ -767,19 +739,19 @@ impl<'a> ComponentTest<'a> {
                 .unwrap()
                 .try_set_next_headers(ip_number::ICMP)
                 .unwrap();
-            test.transport = Some(TransportHeader::Icmpv4(icmpv4.clone()));
+            test.transport = Some(TransportHeader::Icmpv4(headers.icmpv4.clone()));
             test.run()
         }
 
         // icmpv6
-        if let Some(payload_size) = icmpv6.fixed_payload_size() {
+        if let Some(payload_size) = headers.icmpv6.fixed_payload_size() {
             let mut test = self.clone();
             test.net
                 .as_mut()
                 .unwrap()
                 .try_set_next_headers(ip_number::IPV6_ICMP)
                 .unwrap();
-            test.transport = Some(TransportHeader::Icmpv6(icmpv6.clone()));
+            test.transport = Some(TransportHeader::Icmpv6(headers.icmpv6.clone()));
             // resize the payload in case it does not have to be as big
             let mut v = Vec::new();
             if payload_size <= test.payload.len() {
@@ -796,7 +768,7 @@ impl<'a> ComponentTest<'a> {
                 .unwrap()
                 .try_set_next_headers(ip_number::IPV6_ICMP)
                 .unwrap();
-            test.transport = Some(TransportHeader::Icmpv6(icmpv6.clone()));
+            test.transport = Some(TransportHeader::Icmpv6(headers.icmpv6.clone()));
             test.run()
         }
     }
@@ -827,7 +799,7 @@ proptest! {
     {
         let setup_eth = || -> ComponentTest {
             ComponentTest {
-                payload: &payload,
+                payload,
                 link: Some(LinkHeader::Ethernet2(eth.clone())),
                 link_exts: ArrayVec::new_const(),
                 net: None,
@@ -835,17 +807,20 @@ proptest! {
             }
         };
 
-        // ethernet 2: standalone, ipv4, ipv6
+        let headers = TestHeaders {
+            arp, ipv4, ipv4_ext: ipv4_exts, ipv6, ipv6_ext: ipv6_exts,
+            udp, tcp, icmpv4, icmpv6, igmp,
+        };
+
+        // ethernet 2: standalone, arp, ipv4, ipv6
         setup_eth().run();
-        setup_eth().run_arp(arp);
-        setup_eth().run_ipv4(ipv4, ipv4_exts, udp, tcp, icmpv4, icmpv6, igmp);
-        setup_eth().run_ipv6(ipv6, ipv6_exts, udp, tcp, icmpv4, icmpv6, igmp);
+        setup_eth().run_net(&headers);
 
         // link exts
         {
             let vlans = [vlan0.clone(), vlan1.clone(), vlan2.clone()];
             let macsecs = [macsec0.clone(), macsec1.clone(), macsec2.clone()];
-            setup_eth().run_link_exts(&vlans[..], &macsecs[..], arp, ipv4, ipv4_exts, ipv6, ipv6_exts, udp, tcp, icmpv4, icmpv6, igmp);
+            setup_eth().run_link_exts(&vlans, &macsecs, &headers);
         }
     }
 }

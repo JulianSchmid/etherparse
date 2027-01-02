@@ -114,7 +114,7 @@ mod test {
                     UdpHeaderSlice::from_slice(&buffer[0..len]).unwrap_err(),
                     err::LenError{
                         required_len: UdpHeader::LEN,
-                        len: len,
+                        len,
                         len_source: LenSource::Slice,
                         layer: err::Layer::UdpHeader,
                         layer_start_offset: 0,

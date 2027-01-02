@@ -339,7 +339,7 @@ mod test {
             {
                 let some_data = [1,2,3,4];
                 let actual = Ipv6ExtensionsSlice::from_slice(UDP, &some_data).unwrap();
-                assert_eq!(actual.0.is_fragmenting_payload(), false);
+                assert!(!actual.0.is_fragmenting_payload());
                 assert_eq!(actual.0.first_header(), None);
                 assert_eq!(actual.0.slice().len(), 0);
                 assert_eq!(actual.1, UDP);
@@ -354,7 +354,7 @@ mod test {
                     header_sizes
                 );
 
-                if e.ip_numbers[1..].iter().any(|&x| x == IPV6_HOP_BY_HOP) {
+                if e.ip_numbers[1..].contains(&IPV6_HOP_BY_HOP) {
                     // a hop by hop header that is not at the start triggers an error
                     assert_eq!(
                         Ipv6ExtensionsSlice::from_slice(ip_numbers[0], e.slice()).unwrap_err(),
@@ -370,7 +370,7 @@ mod test {
 
                     // unexpected end of slice
                     {
-                        let offset: usize = e.lengths[..e.lengths.len() - 1].into_iter().sum();
+                        let offset: usize = e.lengths[..e.lengths.len() - 1].iter().sum();
 
                         assert_eq!(
                             Ipv6ExtensionsSlice::from_slice(ip_numbers[0], &e.slice()[..e.slice().len() - 1]).unwrap_err(),
@@ -434,7 +434,7 @@ mod test {
             {
                 let some_data = [1,2,3,4];
                 let actual = Ipv6ExtensionsSlice::from_slice_lax(UDP, &some_data);
-                assert_eq!(actual.0.is_fragmenting_payload(), false);
+                assert!(!actual.0.is_fragmenting_payload());
                 assert_eq!(actual.0.first_header(), None);
                 assert_eq!(actual.0.slice().len(), 0);
                 assert_eq!(actual.1, UDP);
@@ -449,7 +449,7 @@ mod test {
                     header_sizes
                 );
 
-                if e.ip_numbers[1..].iter().any(|&x| x == IPV6_HOP_BY_HOP) {
+                if e.ip_numbers[1..].contains(&IPV6_HOP_BY_HOP) {
                     // a hop by hop header that is not at the start triggers an error
                     assert_eq!(
                         Ipv6ExtensionsSlice::from_slice_lax(ip_numbers[0], e.slice()).3.unwrap(),
@@ -465,7 +465,7 @@ mod test {
 
                     // unexpected end of slice
                     {
-                        let offset: usize = e.lengths[..e.lengths.len() - 1].into_iter().sum();
+                        let offset: usize = e.lengths[..e.lengths.len() - 1].iter().sum();
 
                         let actual = Ipv6ExtensionsSlice::from_slice_lax(
                             ip_numbers[0],
@@ -564,7 +564,7 @@ mod test {
                 exts.write(&mut bytes, first_ip_number).unwrap();
 
                 let (header, _, _) = Ipv6ExtensionsSlice::from_slice(first_ip_number, &bytes).unwrap();
-                assert_eq!(false, header.is_fragmenting_payload());
+                assert!(!header.is_fragmenting_payload());
             }
 
             // different variants of the fragment header with
@@ -618,7 +618,7 @@ mod test {
             let slice = Ipv6ExtensionsSlice::from_slice(ip_number::IPV6_FRAG, &bytes)
                 .unwrap()
                 .0;
-            assert_eq!(false, slice.is_empty());
+            assert!(!slice.is_empty());
         }
     }
 
@@ -642,7 +642,7 @@ mod test {
     #[test]
     fn default() {
         let a: Ipv6ExtensionsSlice = Default::default();
-        assert_eq!(a.is_fragmenting_payload(), false);
+        assert!(!a.is_fragmenting_payload());
         assert_eq!(a.first_header(), None);
         assert_eq!(a.slice().len(), 0);
     }

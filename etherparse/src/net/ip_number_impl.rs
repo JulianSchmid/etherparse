@@ -1105,7 +1105,7 @@ mod tests {
             EXP1,
         ];
 
-        for i in 0..std::u8::MAX {
+        for i in 0..u8::MAX {
             assert_eq!(
                 ext_ids.contains(&IpNumber(i)),
                 IpNumber(i).is_ipv6_ext_header_value()
@@ -1852,22 +1852,19 @@ mod tests {
     #[test]
     fn debug() {
         // keyword & protocol string exist
-        assert_eq!(
-            format!("{:?}", IpNumber::UDP),
-            format!("17 (UDP - User Datagram)")
-        );
+        assert_eq!(format!("{:?}", IpNumber::UDP), "17 (UDP - User Datagram)");
         // only keyword string exist
         assert_eq!(
             format!("{:?}", IpNumber::MOBILITY_HEADER),
-            format!("135 (Mobility Header)")
+            "135 (Mobility Header)"
         );
         // only protocol string exist
         assert_eq!(
             format!("{:?}", IpNumber(253)),
-            format!("253 (Use for experimentation and testing)")
+            "253 (Use for experimentation and testing)"
         );
         // no keyword & no protocol string
-        assert_eq!(format!("{:?}", IpNumber(145)), format!("145"));
+        assert_eq!(format!("{:?}", IpNumber(145)), "145");
     }
 
     #[test]

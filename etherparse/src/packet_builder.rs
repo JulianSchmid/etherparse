@@ -92,6 +92,10 @@ fn final_write_to_slice<B>(
 ///
 /// # Options
 ///
+/// Once the headers are complete, use `write_to_slice` on the final
+/// [`PacketBuilderStep`] to serialize the packet. With `alloc`, you can also
+/// use `write_to_vec`. With `std`, use `write` to write to a stream.
+///
 /// * Starting Options:
 ///     * [`PacketBuilder::ethernet2`]
 ///     * [`PacketBuilder::linux_sll`]
@@ -116,7 +120,6 @@ fn final_write_to_slice<B>(
 ///     * [`PacketBuilderStep<VlanHeader>::ipv4`]
 ///     * [`PacketBuilderStep<VlanHeader>::ipv6`]
 /// * Options after an IP header was added:
-///     * [`PacketBuilderStep<IpHeaders>::write`]
 ///     * [`PacketBuilderStep<IpHeaders>::tcp`]
 ///     * [`PacketBuilderStep<IpHeaders>::udp`]
 ///     * [`PacketBuilderStep<IpHeaders>::icmpv4`]
@@ -128,7 +131,6 @@ fn final_write_to_slice<B>(
 ///     * [`PacketBuilderStep<IpHeaders>::icmpv6_echo_request`]
 ///     * [`PacketBuilderStep<IpHeaders>::icmpv6_echo_reply`]
 /// * Options after an TCP header was added:
-///     * [`PacketBuilderStep<TcpHeader>::write`]
 ///     * [`PacketBuilderStep<TcpHeader>::size`]
 ///     * [`PacketBuilderStep<TcpHeader>::ns`]
 ///     * [`PacketBuilderStep<TcpHeader>::fin`]
@@ -142,13 +144,10 @@ fn final_write_to_slice<B>(
 ///     * [`PacketBuilderStep<TcpHeader>::options`]
 ///     * [`PacketBuilderStep<TcpHeader>::options_raw`]
 /// * Options after an UDP header was added:
-///     * [`PacketBuilderStep<UdpHeader>::write`]
 ///     * [`PacketBuilderStep<UdpHeader>::size`]
 /// * Options after an ICMPv4 header was added:
-///     * [`PacketBuilderStep<Icmpv4Header>::write`]
 ///     * [`PacketBuilderStep<Icmpv4Header>::size`]
 /// * Options after an ICMPv6 header was added:
-///     * [`PacketBuilderStep<Icmpv6Header>::write`]
 ///     * [`PacketBuilderStep<Icmpv6Header>::size`]
 ///
 pub struct PacketBuilder {}
@@ -2422,7 +2421,7 @@ mod test {
             ArpOperation::REQUEST,
             &[20, 30, 40, 50, 60, 70],
             &[10, 1, 1, 5],
-            &[00, 01, 02, 03, 04, 05],
+            &[0, 1, 2, 3, 4, 5],
             &[192, 168, 1, 2],
         )
         .unwrap();
@@ -2467,7 +2466,7 @@ mod test {
             ArpOperation::REQUEST,
             &[20, 30, 40, 50, 60, 70],
             &[10, 1, 1, 5],
-            &[00, 01, 02, 03, 04, 05],
+            &[0, 1, 2, 3, 4, 5],
             &[192, 168, 1, 2],
         )
         .unwrap();
@@ -2718,7 +2717,7 @@ mod test {
             ArpOperation::REQUEST,
             &[20, 30, 40, 50, 60, 70],
             &[10, 1, 1, 5],
-            &[00, 01, 02, 03, 04, 05],
+            &[0, 1, 2, 3, 4, 5],
             &[192, 168, 1, 2],
         )
         .unwrap();
@@ -3773,7 +3772,7 @@ mod test {
             let ip_expected = Ipv6Header{
                 traffic_class: 0,
                 flow_label: Ipv6FlowLabel::ZERO,
-                payload_length: (input.header_len() as usize + in_payload.len()) as u16,
+                payload_length: (input.header_len() + in_payload.len()) as u16,
                 next_header: ip_number::TCP,
                 hop_limit: 47,
                 source: [11,12,13,14,15,16,17,18,19,10,21,22,23,24,25,26],
@@ -4014,7 +4013,7 @@ mod test {
 
             assert_eq!(Ethernet2Header::LEN +
                     Ipv4Header::MIN_LEN +
-                    input.header_len() as usize +
+                    input.header_len() +
                     123,
 
                     PacketBuilder::ethernet2([1,2,3,4,5,6],[7,8,9,10,11,12])
@@ -4049,7 +4048,7 @@ mod test {
                     TimestampReply(_) => &[],
                     _ => &payload[..],
                 };
-                let icmp_expected = Icmpv4Header::with_checksum(icmpv4_type, &adapted_payload);
+                let icmp_expected = Icmpv4Header::with_checksum(icmpv4_type, adapted_payload);
                 let ip_expected = {
                     let mut expected_ipv4 = Ipv4Header::new(
                         (icmp_expected.header_len() + adapted_payload.len()) as u16,
@@ -4192,7 +4191,7 @@ mod test {
             {
                 let builder = PacketBuilder::ethernet2([1,2,3,4,5,6],[7,8,9,10,11,12])
                     .ipv4(ipv4_source, ipv4_dest, ipv4_time_to_live)
-                    .icmpv6(icmpv6.clone());
+                    .icmpv6(icmpv6);
 
                 test_builder(
                     builder,
@@ -4270,7 +4269,7 @@ mod test {
                     _ => &payload[..],
                 };
 
-                let icmp_expected = Icmpv4Header::with_checksum(icmpv4_type, &adapted_payload);
+                let icmp_expected = Icmpv4Header::with_checksum(icmpv4_type, adapted_payload);
                 let ip_expected = Ipv6Header{
                     traffic_class: 0,
                     flow_label: Ipv6FlowLabel::ZERO,
@@ -4448,7 +4447,7 @@ mod test {
             {
                 let builder = PacketBuilder::ethernet2([1,2,3,4,5,6],[7,8,9,10,11,12])
                     .ipv6(ipv6_source, ipv6_dest, ipv6_hop_limit)
-                    .icmpv6(icmpv6.clone());
+                    .icmpv6(icmpv6);
 
                 test_builder(
                     builder,

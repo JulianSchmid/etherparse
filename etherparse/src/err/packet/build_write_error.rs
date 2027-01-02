@@ -222,14 +222,11 @@ mod tests {
 
     #[test]
     fn is_icmpv6_in_ipv4() {
-        assert_eq!(
-            false,
-            Io(std::io::Error::new(
-                std::io::ErrorKind::UnexpectedEof,
-                "failed to fill whole buffer",
-            ))
-            .is_icmpv6_in_ipv4()
-        );
+        assert!(!Io(std::io::Error::new(
+            std::io::ErrorKind::UnexpectedEof,
+            "failed to fill whole buffer",
+        ))
+        .is_icmpv6_in_ipv4());
         assert!(Icmpv6InIpv4.is_icmpv6_in_ipv4());
     }
 

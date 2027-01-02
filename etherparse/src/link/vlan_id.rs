@@ -130,7 +130,7 @@ mod test {
         // debug
         {
             let a = VlanId(2);
-            assert_eq!(format!("{:?}", a), format!("VlanId(2)"));
+            assert_eq!(format!("{:?}", a), "VlanId(2)");
         }
 
         // ord & partial ord

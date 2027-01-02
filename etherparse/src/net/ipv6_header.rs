@@ -462,7 +462,7 @@ mod test {
                             .unwrap_err(),
                         Len(err::LenError{
                             required_len: Ipv6Header::LEN,
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::Ipv6Header,
                             layer_start_offset: 0,
@@ -536,7 +536,7 @@ mod test {
                             .unwrap_err(),
                         Len(err::LenError{
                             required_len: Ipv6Header::LEN,
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::Ipv6Header,
                             layer_start_offset: 0,
@@ -652,7 +652,7 @@ mod test {
                             } else {
                                 bytes.len()
                             },
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::Ipv6ExtHeader,
                             layer_start_offset: 0,
@@ -679,7 +679,7 @@ mod test {
                             } else {
                                 bytes.len()
                             },
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::Ipv6ExtHeader,
                             layer_start_offset: 0,
@@ -707,7 +707,7 @@ mod test {
                             } else {
                                 bytes.len()
                             },
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::Ipv6ExtHeader,
                             layer_start_offset: 0,
@@ -721,11 +721,17 @@ mod test {
     #[test]
     fn is_skippable_header_extension() {
         for i in 0..0xffu8 {
-            let expected = match IpNumber(i) {
-                IPV6_HOP_BY_HOP | IPV6_ROUTE | IPV6_FRAG | AUTH | IPV6_DEST_OPTIONS | MOBILITY
-                | HIP | SHIM6 => true,
-                _ => false,
-            };
+            let expected = matches!(
+                IpNumber(i),
+                IPV6_HOP_BY_HOP
+                    | IPV6_ROUTE
+                    | IPV6_FRAG
+                    | AUTH
+                    | IPV6_DEST_OPTIONS
+                    | MOBILITY
+                    | HIP
+                    | SHIM6
+            );
             assert_eq!(
                 expected,
                 Ipv6Header::is_skippable_header_extension(IpNumber(i))

@@ -273,7 +273,7 @@ mod tests {
         }
         {
             let actual: Ipv4Options = [1, 2, 3, 4].into();
-            assert_eq!(false, actual.is_empty());
+            assert!(!actual.is_empty());
         }
     }
 
@@ -361,8 +361,8 @@ mod tests {
             a in ipv4_options_any(),
             b in ipv4_options_any()
         ) {
-            assert_eq!(a.cmp(&b), a.as_slice().cmp(&b.as_slice()));
-            assert_eq!(a.partial_cmp(&b), a.as_slice().partial_cmp(&b.as_slice()));
+            assert_eq!(a.cmp(&b), a.as_slice().cmp(b.as_slice()));
+            assert_eq!(a.partial_cmp(&b), a.as_slice().partial_cmp(b.as_slice()));
         }
     }
 
@@ -419,7 +419,7 @@ mod tests {
             {
                 let mut o = options.clone();
                 let r: &mut Ipv4Options = o.as_mut();
-                if r.len() > 0 {
+                if !r.is_empty() {
                     r[0] = 123;
                     assert_eq!(123, o.as_slice()[0]);
                 }
@@ -428,7 +428,7 @@ mod tests {
             {
                 let mut o = options.clone();
                 let r: &mut [u8] = o.as_mut();
-                if r.len() > 0 {
+                if !r.is_empty() {
                     r[0] = 123;
                     assert_eq!(123, o.as_slice()[0]);
                 }
@@ -459,7 +459,7 @@ mod tests {
             {
                 let mut o = options.clone();
                 let r: &mut Ipv4Options = o.borrow_mut();
-                if r.len() > 0 {
+                if !r.is_empty() {
                     r[0] = 123;
                     assert_eq!(123, o.as_slice()[0]);
                 }
@@ -468,7 +468,7 @@ mod tests {
             {
                 let mut o = options.clone();
                 let r: &mut [u8] = o.borrow_mut();
-                if r.len() > 0 {
+                if !r.is_empty() {
                     r[0] = 123;
                     assert_eq!(123, o.as_slice()[0]);
                 }

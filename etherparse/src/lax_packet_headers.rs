@@ -1255,7 +1255,7 @@ mod test {
                     layer_start_offset: base_len,
                 };
                 assert_test_result(
-                    &test,
+                    test,
                     &[],
                     &data[..base_len + len],
                     None,
@@ -1270,7 +1270,7 @@ mod test {
 
                 // inject bad version id
                 let macsec_offset = data.len() - last.header_len();
-                data[macsec_offset] = data[macsec_offset] | 0b1000_0000;
+                data[macsec_offset] |= 0b1000_0000;
 
                 assert_test_result(
                     &{
@@ -1446,7 +1446,7 @@ mod test {
                     let ipv4_offset = data.len() - ipv4.header_len();
 
                     // set the ihl to 0 to trigger a content error
-                    data[ipv4_offset] = 0b1111_0000 & data[ipv4_offset];
+                    data[ipv4_offset] &= 0b1111_0000;
 
                     assert_test_result(
                         &test,
@@ -1473,7 +1473,7 @@ mod test {
 
                     let mut mod_test = test.clone();
                     mod_test.net = Some({
-                        let (h, e) = test.net.as_ref().map(|v| v.ipv4_ref()).flatten().unwrap();
+                        let (h, e) = test.net.as_ref().and_then(|v| v.ipv4_ref()).unwrap();
                         let mut ipv4 = h.clone();
                         ipv4.total_len = 0;
                         NetHeaders::Ipv4(ipv4, e.clone())
@@ -1508,7 +1508,7 @@ mod test {
                 for len in 0..auth.header_len() {
                     // set payload length
                     let mut test = test.clone();
-                    test.set_payload_len_ip(-1 * (auth.header_len() as isize) + (len as isize));
+                    test.set_payload_len_ip(-(auth.header_len() as isize) + (len as isize));
 
                     let data = test.to_vec(&[]);
                     let base_len = test.len(&[]) - auth.header_len();
@@ -1623,7 +1623,7 @@ mod test {
 
                     // inject an invalid ip version
                     let base_len = data.len() - ipv6.header_len();
-                    data[base_len] = data[base_len] & 0b0000_1111;
+                    data[base_len] &= 0b0000_1111;
 
                     assert_test_result(
                         &test,
@@ -1656,11 +1656,10 @@ mod test {
                         ipv6.next_header = ip_number::IPV6_FRAG;
                         ipv6
                     },
-                    {
-                        let mut exts: Ipv6Extensions = Default::default();
-                        exts.fragment = Some(frag.clone());
-                        exts.auth = Some(auth.clone());
-                        exts
+                    Ipv6Extensions {
+                        fragment: Some(frag.clone()),
+                        auth: Some(auth.clone()),
+                        ..Default::default()
                     },
                 ));
                 test.set_payload_len(0);
@@ -1672,7 +1671,7 @@ mod test {
                 for len in 0..auth.header_len() {
                     // set payload length
                     let mut test = test.clone();
-                    test.set_payload_len_ip(-1 * (auth.header_len() as isize) + (len as isize));
+                    test.set_payload_len_ip(-(auth.header_len() as isize) + (len as isize));
 
                     let data = test.to_vec(&[]);
                     let base_len = test.len(&[]) - auth.header_len();
@@ -1825,16 +1824,16 @@ mod test {
                 if false == test.is_ip_payload_fragmented() {
                     // length error
                     {
-                        for len in 0..(tcp.header_len() as usize) {
+                        for len in 0..tcp.header_len() {
                             // set payload length
                             let mut test = test.clone();
                             test.set_payload_len_ip(len as isize);
 
                             let data = test.to_vec(&[]);
-                            let base_len = test.len(&[]) - (tcp.header_len() as usize);
+                            let base_len = test.len(&[]) - tcp.header_len();
 
                             let err = LenError {
-                                required_len: tcp.header_len() as usize,
+                                required_len: tcp.header_len(),
                                 len,
                                 len_source: match test.net.as_ref().unwrap() {
                                     NetHeaders::Ipv4(_, _) => LenSource::Ipv4HeaderTotalLen,
@@ -1857,10 +1856,10 @@ mod test {
                     // content error
                     {
                         let mut data = test.to_vec(&[]);
-                        let base_len = test.len(&[]) - (tcp.header_len() as usize);
+                        let base_len = test.len(&[]) - tcp.header_len();
 
                         // set data offset to 0 to trigger an error
-                        data[base_len + 12] = data[base_len + 12] & 0b0000_1111;
+                        data[base_len + 12] &= 0b0000_1111;
 
                         let err = err::tcp::HeaderError::DataOffsetTooSmall { data_offset: 0 };
                         assert_test_result(
@@ -2136,10 +2135,10 @@ mod test {
                         layer: Layer::Ethernet2Header,
                         layer_start_offset: 0
                     },
-                    LaxPacketHeaders::from_ethernet(&data).unwrap_err()
+                    LaxPacketHeaders::from_ethernet(data).unwrap_err()
                 );
             } else {
-                let actual = LaxPacketHeaders::from_ethernet(&data).unwrap();
+                let actual = LaxPacketHeaders::from_ethernet(data).unwrap();
                 assert_eq!(actual.stop_err, expected_stop_err);
                 match expected_stop_err.as_ref().map(|v| v.1) {
                     None => {
@@ -2214,10 +2213,10 @@ mod test {
                         layer: Layer::LinuxSllHeader,
                         layer_start_offset: 0
                     }),
-                    LaxPacketHeaders::from_linux_sll(&data).unwrap_err()
+                    LaxPacketHeaders::from_linux_sll(data).unwrap_err()
                 );
             } else {
-                let actual = LaxPacketHeaders::from_linux_sll(&data).unwrap();
+                let actual = LaxPacketHeaders::from_linux_sll(data).unwrap();
                 assert_eq!(actual.stop_err, expected_stop_err);
                 match expected_stop_err.as_ref().map(|v| v.1) {
                     None => {
@@ -2349,7 +2348,7 @@ mod test {
                     NetHeaders::Ipv6(_, _) => ether_type::IPV6,
                     NetHeaders::Arp(_) => ether_type::ARP,
                 };
-                let actual = LaxPacketHeaders::from_ether_type(ether_type, &data);
+                let actual = LaxPacketHeaders::from_ether_type(ether_type, data);
                 assert_eq!(actual.stop_err, expected_stop_err);
                 assert_eq!(None, actual.link);
                 assert!(actual.link_exts.is_empty());
@@ -2408,9 +2407,9 @@ mod test {
             && !matches!(test.net, Some(NetHeaders::Arp(_)))
         {
             if let Some(err) = expected_ip_err {
-                assert_eq!(err, LaxPacketHeaders::from_ip(&data).unwrap_err());
+                assert_eq!(err, LaxPacketHeaders::from_ip(data).unwrap_err());
             } else {
-                let actual = LaxPacketHeaders::from_ip(&data).unwrap();
+                let actual = LaxPacketHeaders::from_ip(data).unwrap();
                 assert_eq!(actual.stop_err, expected_stop_err);
                 assert_eq!(actual.link, None);
                 assert!(actual.link_exts.is_empty());

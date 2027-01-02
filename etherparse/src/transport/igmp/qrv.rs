@@ -148,7 +148,7 @@ mod test {
         // debug
         {
             let a = Qrv(32);
-            assert_eq!(format!("{:?}", a), format!("Qrv(32)"));
+            assert_eq!(format!("{:?}", a), "Qrv(32)");
         }
 
         // ord & partial ord

@@ -83,17 +83,17 @@ mod tests {
                 len_source: LenSource::Slice,
                 layer_start_offset: 3,
             };
-            assert_eq!(format!("{}", &err), format!("{}", Len(err)));
+            assert_eq!(format!("{}", err), format!("{}", Len(err)));
         }
         // header
         {
             let err = HeaderError::UnexpectedVersion { version_number: 6 };
-            assert_eq!(format!("{}", &err), format!("{}", Header(err.clone())));
+            assert_eq!(format!("{}", err), format!("{}", Header(err.clone())));
         }
         // extensions
         {
             let err = ip_auth::HeaderError::ZeroPayloadLen;
-            assert_eq!(format!("{}", &err), format!("{}", Exts(err.clone())));
+            assert_eq!(format!("{}", err), format!("{}", Exts(err.clone())));
         }
     }
 

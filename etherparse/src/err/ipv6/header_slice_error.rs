@@ -117,11 +117,11 @@ mod tests {
                 len_source: LenSource::Slice,
                 layer_start_offset: 3,
             };
-            assert_eq!(format!("{}", &err), format!("{}", Len(err)));
+            assert_eq!(format!("{}", err), format!("{}", Len(err)));
         }
         {
             let err = HeaderError::UnexpectedVersion { version_number: 6 };
-            assert_eq!(format!("{}", &err), format!("{}", Content(err.clone())));
+            assert_eq!(format!("{}", err), format!("{}", Content(err.clone())));
         }
     }
 

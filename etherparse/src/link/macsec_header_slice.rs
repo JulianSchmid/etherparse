@@ -333,7 +333,7 @@ mod test {
                         bytes.try_extend_from_slice(&[1]).unwrap();
 
                         // version bit
-                        bytes[0] = bytes[0] | 0b1000_0000;
+                        bytes[0] |= 0b1000_0000;
 
                         let m = MacsecHeaderSlice::from_slice(&bytes);
                         assert_eq!(m, Err(HeaderSliceError::Content(HeaderError::UnexpectedVersion)));

@@ -629,15 +629,15 @@ mod test {
         assert_eq!(0, default.sequence_number);
         assert_eq!(0, default.acknowledgment_number);
         assert_eq!(5, default.data_offset());
-        assert_eq!(false, default.ns);
-        assert_eq!(false, default.fin);
-        assert_eq!(false, default.syn);
-        assert_eq!(false, default.rst);
-        assert_eq!(false, default.psh);
-        assert_eq!(false, default.ack);
-        assert_eq!(false, default.ece);
-        assert_eq!(false, default.urg);
-        assert_eq!(false, default.cwr);
+        assert!(!default.ns);
+        assert!(!default.fin);
+        assert!(!default.syn);
+        assert!(!default.rst);
+        assert!(!default.psh);
+        assert!(!default.ack);
+        assert!(!default.ece);
+        assert!(!default.urg);
+        assert!(!default.cwr);
         assert_eq!(0, default.window_size);
         assert_eq!(0, default.checksum);
         assert_eq!(0, default.urgent_pointer);
@@ -737,19 +737,17 @@ mod test {
             TcpOptionElement::Timestamp(0x06162636, 0x07172737), //40
         ];
 
-        let base: TcpHeader = {
-            let mut base: TcpHeader = Default::default();
-            base.source_port = 1;
-            base.destination_port = 2;
-            base.sequence_number = 3;
-            base.acknowledgment_number = 4;
-            base.window_size = 6;
-            base.checksum = 7;
-            base.urgent_pointer = 8;
-            base.set_options(&options[..]).unwrap();
-
-            base
+        let mut base = TcpHeader {
+            source_port: 1,
+            destination_port: 2,
+            sequence_number: 3,
+            acknowledgment_number: 4,
+            window_size: 6,
+            checksum: 7,
+            urgent_pointer: 8,
+            ..Default::default()
         };
+        base.set_options(&options).unwrap();
 
         //equal
         {
@@ -950,15 +948,15 @@ mod test {
             assert_eq!(header.destination_port, destination_port);
             assert_eq!(header.sequence_number, sequence_number);
             assert_eq!(header.acknowledgment_number, 0);
-            assert_eq!(header.ns, false);
-            assert_eq!(header.fin, false);
-            assert_eq!(header.syn, false);
-            assert_eq!(header.rst, false);
-            assert_eq!(header.psh, false);
-            assert_eq!(header.ack, false);
-            assert_eq!(header.urg, false);
-            assert_eq!(header.ece, false);
-            assert_eq!(header.cwr, false);
+            assert!(!header.ns);
+            assert!(!header.fin);
+            assert!(!header.syn);
+            assert!(!header.rst);
+            assert!(!header.psh);
+            assert!(!header.ack);
+            assert!(!header.urg);
+            assert!(!header.ece);
+            assert!(!header.cwr);
             assert_eq!(header.window_size, window_size);
             assert_eq!(header.checksum, 0);
             assert_eq!(header.urgent_pointer, 0);
@@ -1299,7 +1297,7 @@ mod test {
                 if i % 4 != 0 {
                     options_length += 1;
                 }
-                options_length = options_length * 4;
+                options_length *= 4;
 
                 //expecetd data
                 let mut expected_options = [0; 40];
@@ -1393,7 +1391,7 @@ mod test {
 
                 let (actual_header, actual_rest) = TcpHeader::read_from_slice(&bytes[..]).unwrap();
                 assert_eq!(actual_header, header);
-                assert_eq!(actual_rest, &bytes[header.header_len() as usize..]);
+                assert_eq!(actual_rest, &bytes[header.header_len()..]);
             }
 
             // data offset error
@@ -1412,7 +1410,7 @@ mod test {
             // length error
             {
                 let bytes = header.to_bytes();
-                for len in 0..(header.header_len() as usize) {
+                for len in 0..header.header_len() {
                     assert_eq!(
                         TcpHeader::read_from_slice(&bytes[..len])
                             .unwrap_err(),
@@ -1420,9 +1418,9 @@ mod test {
                             required_len: if len < TcpHeader::MIN_LEN {
                                 TcpHeader::MIN_LEN
                             } else {
-                                header.header_len() as usize
+                                header.header_len()
                             },
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::TcpHeader,
                             layer_start_offset: 0,
@@ -1448,7 +1446,7 @@ mod test {
 
                 let (actual_header, actual_rest) = TcpHeader::from_slice(&bytes[..]).unwrap();
                 assert_eq!(actual_header, header);
-                assert_eq!(actual_rest, &bytes[header.header_len() as usize..]);
+                assert_eq!(actual_rest, &bytes[header.header_len()..]);
             }
 
             // data offset error
@@ -1467,7 +1465,7 @@ mod test {
             // length error
             {
                 let bytes = header.to_bytes();
-                for len in 0..(header.header_len() as usize) {
+                for len in 0..header.header_len() {
                     assert_eq!(
                         TcpHeader::from_slice(&bytes[..len])
                             .unwrap_err(),
@@ -1475,9 +1473,9 @@ mod test {
                             required_len: if len < TcpHeader::MIN_LEN {
                                 TcpHeader::MIN_LEN
                             } else {
-                                header.header_len() as usize
+                                header.header_len()
                             },
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::TcpHeader,
                             layer_start_offset: 0,
@@ -1519,7 +1517,7 @@ mod test {
             // length error
             {
                 let bytes = header.to_bytes();
-                for len in 0..(header.header_len() as usize) {
+                for len in 0..header.header_len() {
                     let mut cursor = Cursor::new(&bytes[..len]);
                     let err = TcpHeader::read(&mut cursor).unwrap_err();
                     assert!(err.io_error().is_some());
@@ -1540,7 +1538,7 @@ mod test {
 
                     cursor.position() as usize
                 };
-                assert_eq!(header.header_len() as usize, len);
+                assert_eq!(header.header_len(), len);
                 assert_eq!(
                     header,
                     TcpHeader::from_slice(&bytes[..len]).unwrap().0
@@ -1549,7 +1547,7 @@ mod test {
             // length error
             for len in 0..header.header_len() {
                 let mut bytes = [0u8;TcpHeader::MAX_LEN];
-                let mut cursor = Cursor::new(&mut bytes[..len as usize]);
+                let mut cursor = Cursor::new(&mut bytes[..len]);
                 let result = header.write(&mut cursor);
                 assert!(result.is_err());
             }
@@ -1671,14 +1669,13 @@ mod test {
         {
             // write the udp header
             let tcp: TcpHeader = Default::default();
-            let len = (core::u16::MAX - tcp.header_len_u16()) as usize + 1;
-            let mut tcp_payload = Vec::with_capacity(len);
-            tcp_payload.resize(len, 0);
+            let len = (u16::MAX - tcp.header_len_u16()) as usize + 1;
+            let tcp_payload = alloc::vec![0; len];
             let ip_header = Ipv4Header::new(0, 0, ip_number::TCP, [0; 4], [0; 4]).unwrap();
             assert_eq!(
                 Err(ValueTooBigError {
                     actual: len,
-                    max_allowed: usize::from(core::u16::MAX) - usize::from(tcp.header_len()),
+                    max_allowed: usize::from(u16::MAX) - tcp.header_len(),
                     value_type: ValueType::TcpPayloadLengthIpv4,
                 }),
                 tcp.calc_checksum_ipv4(&ip_header, &tcp_payload)
@@ -1755,13 +1752,12 @@ mod test {
         {
             // write the udp header
             let tcp: TcpHeader = Default::default();
-            let len = (core::u16::MAX - tcp.header_len_u16()) as usize + 1;
-            let mut tcp_payload = Vec::with_capacity(len);
-            tcp_payload.resize(len, 0);
+            let len = (u16::MAX - tcp.header_len_u16()) as usize + 1;
+            let tcp_payload = alloc::vec![0; len];
             assert_eq!(
                 Err(ValueTooBigError {
                     actual: len,
-                    max_allowed: usize::from(core::u16::MAX) - usize::from(tcp.header_len()),
+                    max_allowed: usize::from(u16::MAX) - tcp.header_len(),
                     value_type: ValueType::TcpPayloadLengthIpv4,
                 }),
                 tcp.calc_checksum_ipv4_raw([0; 4], [0; 4], &tcp_payload)
@@ -1813,7 +1809,7 @@ mod test {
         {
             //write the udp header
             let tcp: TcpHeader = Default::default();
-            let len = (core::u32::MAX - tcp.header_len() as u32) as usize + 1;
+            let len = (u32::MAX - tcp.header_len() as u32) as usize + 1;
 
             //lets create a slice of that size that points to zero
             //(as most systems can not allocate blocks of the size of u32::MAX)
@@ -1839,10 +1835,10 @@ mod test {
             assert_eq!(
                 Err(ValueTooBigError {
                     actual: len,
-                    max_allowed: core::u32::MAX as usize - usize::from(tcp.header_len()),
+                    max_allowed: u32::MAX as usize - tcp.header_len(),
                     value_type: ValueType::TcpPayloadLengthIpv6,
                 }),
-                tcp.calc_checksum_ipv6(&ip_header, &tcp_payload)
+                tcp.calc_checksum_ipv6(&ip_header, tcp_payload)
             );
         }
     }
@@ -1887,7 +1883,7 @@ mod test {
         {
             //write the udp header
             let tcp: TcpHeader = Default::default();
-            let len = (core::u32::MAX - tcp.header_len() as u32) as usize + 1;
+            let len = (u32::MAX - tcp.header_len() as u32) as usize + 1;
 
             //lets create a slice of that size that points to zero
             //(as most systems can not allocate blocks of the size of u32::MAX)
@@ -1902,13 +1898,13 @@ mod test {
             assert_eq!(
                 Err(ValueTooBigError {
                     actual: len,
-                    max_allowed: core::u32::MAX as usize - usize::from(tcp.header_len()),
+                    max_allowed: u32::MAX as usize - tcp.header_len(),
                     value_type: ValueType::TcpPayloadLengthIpv6,
                 }),
                 tcp.calc_checksum_ipv6_raw(
                     [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
                     [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,],
-                    &tcp_payload
+                    tcp_payload
                 )
             );
         }

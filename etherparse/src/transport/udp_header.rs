@@ -315,8 +315,8 @@ mod test {
         fn without_ipv4_checksum(
             source_port in any::<u16>(),
             destination_port in any::<u16>(),
-            good_payload_length in 0..=((core::u16::MAX as usize) - UdpHeader::LEN),
-            bad_payload_length in ((core::u16::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
+            good_payload_length in 0..=((u16::MAX as usize) - UdpHeader::LEN),
+            bad_payload_length in ((u16::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
         ) {
 
             // normal working call
@@ -386,7 +386,7 @@ mod test {
             destination_port in any::<u16>(),
             ipv4 in ipv4_any(),
             payload in proptest::collection::vec(any::<u8>(), 0..20),
-            bad_len in ((core::u16::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
+            bad_len in ((u16::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
         ) {
             // normal case
             assert_eq!(
@@ -470,7 +470,7 @@ mod test {
                         source_port,
                         destination_port,
                         &ipv4,
-                        &too_big_slice
+                        too_big_slice
                     ).unwrap_err(),
                     ValueTooBigError{
                         actual: bad_len,
@@ -490,7 +490,7 @@ mod test {
             dummy_checksum in any::<u16>(),
             ipv4 in ipv4_any(),
             payload in proptest::collection::vec(any::<u8>(), 0..20),
-            bad_len in ((core::u16::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
+            bad_len in ((u16::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
         ) {
             // normal case
             {
@@ -582,7 +582,7 @@ mod test {
                     ).unwrap_err(),
                     ValueTooBigError{
                         actual: bad_len,
-                        max_allowed: (core::u16::MAX as usize) - UdpHeader::LEN,
+                        max_allowed: (u16::MAX as usize) - UdpHeader::LEN,
                         value_type: ValueType::UdpPayloadLengthIpv4,
                     }
                 );
@@ -620,7 +620,7 @@ mod test {
             destination_port in any::<u16>(),
             ipv6 in ipv6_any(),
             payload in proptest::collection::vec(any::<u8>(), 0..20),
-            bad_len in ((core::u16::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
+            bad_len in ((u16::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
         ) {
             // normal case
             assert_eq!(
@@ -704,7 +704,7 @@ mod test {
                         source_port,
                         destination_port,
                         &ipv6,
-                        &too_big_slice
+                        too_big_slice
                     ).unwrap_err(),
                     ValueTooBigError{
                         actual: bad_len,
@@ -724,7 +724,7 @@ mod test {
             destination_port in any::<u16>(),
             ipv6 in ipv6_any(),
             payload in proptest::collection::vec(any::<u8>(), 0..20),
-            bad_len in ((core::u32::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
+            bad_len in ((u32::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
         ) {
             // normal case
             assert_eq!(
@@ -808,7 +808,7 @@ mod test {
                         source_port,
                         destination_port,
                         &ipv6,
-                        &too_big_slice
+                        too_big_slice
                     ).unwrap_err(),
                     ValueTooBigError{
                         actual: bad_len,
@@ -829,7 +829,7 @@ mod test {
             dummy_checksum in any::<u16>(),
             ipv6 in ipv6_any(),
             payload in proptest::collection::vec(any::<u8>(), 0..20),
-            bad_len in ((core::u32::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
+            bad_len in ((u32::MAX as usize) - UdpHeader::LEN + 1)..=(isize::MAX as usize),
         ) {
             // normal case
             {
@@ -921,7 +921,7 @@ mod test {
                     ).unwrap_err(),
                     ValueTooBigError{
                         actual: bad_len,
-                        max_allowed: (core::u32::MAX as usize) - UdpHeader::LEN,
+                        max_allowed: (u32::MAX as usize) - UdpHeader::LEN,
                         value_type: ValueType::UdpPayloadLengthIpv6,
                     }
                 );
@@ -959,7 +959,7 @@ mod test {
                     UdpHeader::from_slice(&buffer[0..len]).unwrap_err(),
                     err::LenError{
                         required_len: UdpHeader::LEN,
-                        len: len,
+                        len,
                         len_source: LenSource::Slice,
                         layer: err::Layer::UdpHeader,
                         layer_start_offset: 0,

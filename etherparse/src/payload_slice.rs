@@ -64,7 +64,7 @@ mod test {
     #[test]
     fn debug() {
         assert_eq!(
-            format!("Udp({:?})", &[0u8; 0]),
+            format!("Udp({:?})", [0u8; 0]),
             format!("{:?}", PayloadSlice::Udp(&[]))
         );
     }

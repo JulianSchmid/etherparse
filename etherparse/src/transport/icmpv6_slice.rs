@@ -29,6 +29,7 @@ impl<'a> Icmpv6Slice<'a> {
                 layer_start_offset: 0,
             });
         }
+        #[cfg(not(any(target_pointer_width = "16", target_pointer_width = "32")))]
         if slice.len() > icmpv6::MAX_ICMPV6_BYTE_LEN {
             return Err(err::LenError {
                 required_len: icmpv6::MAX_ICMPV6_BYTE_LEN,
@@ -227,7 +228,7 @@ mod test {
                     Icmpv6Slice::from_slice(&slice[..len]).unwrap_err(),
                     err::LenError{
                         required_len: Icmpv6Header::MIN_LEN,
-                        len: len,
+                        len,
                         len_source: LenSource::Slice,
                         layer: err::Layer::Icmpv6,
                         layer_start_offset: 0,
@@ -239,11 +240,11 @@ mod test {
 
     proptest! {
         /// This error can only occur on systems with a pointer size
-        /// bigger then 64 bits.
+        /// greater than 32 bits.
         #[cfg(not(any(target_pointer_width = "16", target_pointer_width = "32")))]
         #[test]
         fn from_slice_too_big_error(
-            bad_len in ((core::u32::MAX as usize) + 1)..=(core::isize::MAX as usize),
+            bad_len in ((u32::MAX as usize) + 1)..=(isize::MAX as usize),
         ) {
             // too large packet error case
             {
@@ -546,9 +547,8 @@ mod test {
                 let i = flip_byte % corrupted_bytes.len();
                 corrupted_bytes[i] = !corrupted_bytes[i];
 
-                assert_eq!(
-                    false,
-                    Icmpv6Slice::from_slice(&corrupted_bytes).unwrap().is_checksum_valid(ip_header.source, ip_header.destination)
+                assert!(
+                    !Icmpv6Slice::from_slice(&corrupted_bytes).unwrap().is_checksum_valid(ip_header.source, ip_header.destination)
                 );
             }
 
@@ -558,9 +558,8 @@ mod test {
                 let i = flip_byte % corrupted_source.len();
                 corrupted_source[i] = !corrupted_source[i];
 
-                assert_eq!(
-                    false,
-                    Icmpv6Slice::from_slice(&bytes).unwrap().is_checksum_valid(corrupted_source, ip_header.destination)
+                assert!(
+                    !Icmpv6Slice::from_slice(&bytes).unwrap().is_checksum_valid(corrupted_source, ip_header.destination)
                 );
             }
 
@@ -570,9 +569,8 @@ mod test {
                 let i = flip_byte % corrupted_dest.len();
                 corrupted_dest[i] = !corrupted_dest[i];
 
-                assert_eq!(
-                    false,
-                    Icmpv6Slice::from_slice(&bytes).unwrap().is_checksum_valid(ip_header.source, corrupted_dest)
+                assert!(
+                    !Icmpv6Slice::from_slice(&bytes).unwrap().is_checksum_valid(ip_header.source, corrupted_dest)
                 );
             }
 
@@ -582,9 +580,8 @@ mod test {
                 larger_bytes.push(0);
                 larger_bytes.push(0);
 
-                assert_eq!(
-                    false,
-                    Icmpv6Slice::from_slice(&larger_bytes).unwrap().is_checksum_valid(ip_header.source, ip_header.destination)
+                assert!(
+                    !Icmpv6Slice::from_slice(&larger_bytes).unwrap().is_checksum_valid(ip_header.source, ip_header.destination)
                 );
             }
         }
@@ -639,7 +636,7 @@ mod test {
 
             for t in len_8_types {
                 let mut bytes = Vec::with_capacity(t.header_len() + payload.len());
-                Icmpv6Header::new(t.clone()).write(&mut bytes).unwrap();
+                Icmpv6Header::new(t).write(&mut bytes).unwrap();
                 bytes.extend_from_slice(&payload);
 
                 assert_eq!(

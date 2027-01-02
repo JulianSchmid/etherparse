@@ -52,7 +52,6 @@ impl From<GroupAddress> for std::net::Ipv4Addr {
 #[cfg(test)]
 mod test {
     use super::*;
-    use alloc::format;
     use proptest::prelude::*;
 
     #[test]

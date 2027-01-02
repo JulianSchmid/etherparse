@@ -215,7 +215,7 @@ mod test {
                     Ipv6FragmentHeaderSlice::from_slice(&buffer[0..len]).unwrap_err(),
                     err::LenError{
                         required_len: 8,
-                        len: len,
+                        len,
                         len_source: LenSource::Slice,
                         layer: err::Layer::Ipv6FragHeader,
                         layer_start_offset: 0,

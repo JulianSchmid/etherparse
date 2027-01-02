@@ -38,11 +38,13 @@ mod test {
     #[test]
     fn default() {
         let actual: DoubleVlanHeader = Default::default();
-        assert_eq!(actual.outer, {
-            let mut outer: SingleVlanHeader = Default::default();
-            outer.ether_type = ether_type::VLAN_TAGGED_FRAME;
-            outer
-        });
+        assert_eq!(
+            actual.outer,
+            SingleVlanHeader {
+                ether_type: ether_type::VLAN_TAGGED_FRAME,
+                ..Default::default()
+            }
+        );
         assert_eq!(actual.inner, Default::default());
     }
 

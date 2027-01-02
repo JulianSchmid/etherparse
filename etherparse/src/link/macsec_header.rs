@@ -390,7 +390,7 @@ mod test {
                         bytes.try_extend_from_slice(&[1]).unwrap();
 
                         // version bit
-                        bytes[0] = bytes[0] | 0b1000_0000;
+                        bytes[0] |= 0b1000_0000;
 
                         let mut cursor = Cursor::new(&bytes);
                         let m = MacsecHeader::read(&mut cursor).unwrap_err();

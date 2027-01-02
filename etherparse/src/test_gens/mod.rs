@@ -109,9 +109,9 @@ prop_compose! {
         -> Ethernet2Header
     {
         Ethernet2Header {
-            source: source,
+            source,
             destination: dest,
-            ether_type: ether_type
+            ether_type
         }
     }
 }
@@ -177,7 +177,7 @@ prop_compose! {
     }
 }
 
-pub static ETHERNET_KNOWN_ETHER_TYPES: &'static [EtherType] = &[
+pub static ETHERNET_KNOWN_ETHER_TYPES: &[EtherType] = &[
     ether_type::ARP,
     ether_type::IPV4,
     ether_type::IPV6,
@@ -196,9 +196,9 @@ prop_compose! {
         -> Ethernet2Header
     {
         Ethernet2Header {
-            source: source,
+            source,
             destination: dest,
-            ether_type: ether_type
+            ether_type
         }
     }
 }
@@ -448,7 +448,7 @@ prop_compose! {
         more_fragments in any::<bool>(),
         fragment_offset in prop::bits::u16::between(0, 13),
         header_checksum in any::<u16>(),
-        total_len in ((Ipv4Header::MIN_LEN + usize::from(options.len())) as u16)..core::u16::MAX,
+        total_len in ((Ipv4Header::MIN_LEN + options.len()) as u16)..u16::MAX,
         protocol in proptest::strategy::Just(protocol),
         options in proptest::strategy::Just(options)
     ) -> Ipv4Header
@@ -558,12 +558,12 @@ prop_compose! {
     ) -> Ipv6Header
     {
         Ipv6Header {
-            traffic_class: traffic_class,
-            flow_label: flow_label,
-            payload_length: payload_length,
-            next_header: next_header,
-            hop_limit: hop_limit,
-            source: source,
+            traffic_class,
+            flow_label,
+            payload_length,
+            next_header,
+            hop_limit,
+            source,
             destination: dest
         }
     }
@@ -806,10 +806,10 @@ prop_compose! {
         -> UdpHeader
     {
         UdpHeader {
-            source_port: source_port,
-            destination_port: destination_port,
-            length: length,
-            checksum: checksum
+            source_port,
+            destination_port,
+            length,
+            checksum
         }
     }
 }

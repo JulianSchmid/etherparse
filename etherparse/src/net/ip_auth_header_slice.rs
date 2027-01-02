@@ -196,7 +196,7 @@ mod test {
                             } else {
                                 header.header_len()
                             },
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::IpAuthHeader,
                             layer_start_offset: 0,

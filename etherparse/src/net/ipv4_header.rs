@@ -723,8 +723,8 @@ mod test {
         assert_eq!(0, default.ecn.value());
         assert_eq!(0, default.total_len);
         assert_eq!(0, default.identification);
-        assert_eq!(true, default.dont_fragment);
-        assert_eq!(false, default.more_fragments);
+        assert!(default.dont_fragment);
+        assert!(!default.more_fragments);
         assert_eq!(0, default.fragment_offset.value());
         assert_eq!(0, default.time_to_live);
         assert_eq!(IpNumber(255), default.protocol);
@@ -930,8 +930,8 @@ mod test {
                 assert_eq!(result.ecn.value(), 0);
                 assert_eq!(result.total_len, ok_payload_len + Ipv4Header::MIN_LEN as u16);
                 assert_eq!(result.identification, 0);
-                assert_eq!(result.dont_fragment, true);
-                assert_eq!(result.more_fragments, false);
+                assert!(result.dont_fragment);
+                assert!(!result.more_fragments);
                 assert_eq!(result.fragment_offset.value(), 0);
                 assert_eq!(result.time_to_live, ttl);
                 assert_eq!(result.protocol, ip_number::UDP);
@@ -970,7 +970,7 @@ mod test {
     proptest! {
         #[test]
         fn header_len(header in ipv4_any()) {
-            assert_eq!(header.header_len(), 20 + usize::from(header.options.len()));
+            assert_eq!(header.header_len(), 20 + header.options.len());
         }
     }
 
@@ -1015,9 +1015,9 @@ mod test {
         assert_eq!(header.total_len, 24);
 
         //max check
-        const MAX: usize = (core::u16::MAX as usize) - Ipv4Header::MIN_LEN - 4;
+        const MAX: usize = (u16::MAX as usize) - Ipv4Header::MIN_LEN - 4;
         assert!(header.set_payload_len(MAX).is_ok());
-        assert_eq!(header.total_len, core::u16::MAX);
+        assert_eq!(header.total_len, u16::MAX);
 
         const OVER_MAX: usize = MAX + 1;
         assert_eq!(
@@ -1033,7 +1033,7 @@ mod test {
     proptest! {
         #[test]
         fn max_payload_len(header in ipv4_any()) {
-            assert_eq!(header.max_payload_len(), core::u16::MAX - 20 - u16::from(header.options.len_u8()));
+            assert_eq!(header.max_payload_len(), u16::MAX - 20 - u16::from(header.options.len_u8()));
         }
     }
 
@@ -1110,7 +1110,7 @@ mod test {
             //deserialize (read_from_slice)
             let result = Ipv4Header::read_from_slice(&buffer).unwrap();
             assert_eq!(input, &result.0);
-            assert_eq!(&buffer[usize::from(input.header_len())..], result.1);
+            assert_eq!(&buffer[input.header_len()..], result.1);
         }
     }
 
@@ -1143,7 +1143,7 @@ mod test {
                             } else {
                                 header.header_len()
                             },
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::Ipv4Header,
                             layer_start_offset: 0,
@@ -1412,25 +1412,31 @@ mod test {
     fn is_fragmenting_payload() {
         // not fragmenting
         {
-            let mut header: Ipv4Header = Default::default();
-            header.fragment_offset = 0.try_into().unwrap();
-            header.more_fragments = false;
-            assert_eq!(false, header.is_fragmenting_payload());
+            let header = Ipv4Header {
+                fragment_offset: 0.try_into().unwrap(),
+                more_fragments: false,
+                ..Default::default()
+            };
+            assert!(!header.is_fragmenting_payload());
         }
 
         // fragmenting based on offset
         {
-            let mut header: Ipv4Header = Default::default();
-            header.fragment_offset = 1.try_into().unwrap();
-            header.more_fragments = false;
+            let header = Ipv4Header {
+                fragment_offset: 1.try_into().unwrap(),
+                more_fragments: false,
+                ..Default::default()
+            };
             assert!(header.is_fragmenting_payload());
         }
 
         // fragmenting based on more_fragments
         {
-            let mut header: Ipv4Header = Default::default();
-            header.fragment_offset = 0.try_into().unwrap();
-            header.more_fragments = true;
+            let header = Ipv4Header {
+                fragment_offset: 0.try_into().unwrap(),
+                more_fragments: true,
+                ..Default::default()
+            };
             assert!(header.is_fragmenting_payload());
         }
     }

@@ -70,5 +70,5 @@ fn main() {
 
     out.write_all(&udp_payload).unwrap();
 
-    println!("{:?}", &out);
+    println!("{:?}", out);
 }

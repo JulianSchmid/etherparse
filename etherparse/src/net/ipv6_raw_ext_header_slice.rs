@@ -153,10 +153,10 @@ mod test {
     fn header_type_supported() {
         use ip_number::*;
         for value in 0..=u8::MAX {
-            let expected_supported = match IpNumber(value) {
-                IPV6_HOP_BY_HOP | IPV6_DEST_OPTIONS | IPV6_ROUTE | MOBILITY | HIP | SHIM6 => true,
-                _ => false,
-            };
+            let expected_supported = matches!(
+                IpNumber(value),
+                IPV6_HOP_BY_HOP | IPV6_DEST_OPTIONS | IPV6_ROUTE | MOBILITY | HIP | SHIM6
+            );
             assert_eq!(
                 expected_supported,
                 Ipv6RawExtHeaderSlice::header_type_supported(IpNumber(value))
@@ -191,7 +191,7 @@ mod test {
                             } else {
                                 header.header_len()
                             },
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::Ipv6ExtHeader,
                             layer_start_offset: 0,

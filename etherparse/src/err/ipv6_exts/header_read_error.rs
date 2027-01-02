@@ -88,7 +88,7 @@ mod test {
         }
         {
             let err = HeaderError::HopByHopNotAtStart;
-            assert_eq!(format!("{}", &err), format!("{}", Content(err.clone())));
+            assert_eq!(format!("{}", err), format!("{}", Content(err.clone())));
         }
     }
 

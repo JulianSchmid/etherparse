@@ -263,7 +263,7 @@ mod test {
                             .unwrap_err(),
                         Len(err::LenError{
                             required_len: Ipv6Header::LEN,
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::Ipv6Header,
                             layer_start_offset: 0,

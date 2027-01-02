@@ -64,15 +64,15 @@ mod test {
     #[test]
     fn is_value_connected() {
         let s = IpFragRange { start: 5, end: 9 };
-        assert_eq!(false, s.is_value_connected(3));
-        assert_eq!(false, s.is_value_connected(4));
+        assert!(!s.is_value_connected(3));
+        assert!(!s.is_value_connected(4));
         assert!(s.is_value_connected(5));
         assert!(s.is_value_connected(6));
         assert!(s.is_value_connected(7));
         assert!(s.is_value_connected(8));
         assert!(s.is_value_connected(9));
-        assert_eq!(false, s.is_value_connected(10));
-        assert_eq!(false, s.is_value_connected(11));
+        assert!(!s.is_value_connected(10));
+        assert!(!s.is_value_connected(11));
     }
 
     #[test]

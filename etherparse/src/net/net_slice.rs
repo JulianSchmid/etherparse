@@ -173,8 +173,8 @@ mod tests {
             );
             assert!(s.is_ip());
             assert!(s.is_ipv4());
-            assert_eq!(false, s.is_ipv6());
-            assert_eq!(false, s.is_arp());
+            assert!(!s.is_ipv6());
+            assert!(!s.is_arp());
             assert_eq!(Some(&p), s.ipv4_ref());
             assert_eq!(None, s.ipv6_ref());
             assert_eq!(None, s.arp_ref());
@@ -207,9 +207,9 @@ mod tests {
                 })
             );
             assert!(s.is_ip());
-            assert_eq!(false, s.is_ipv4());
+            assert!(!s.is_ipv4());
             assert!(s.is_ipv6());
-            assert_eq!(false, s.is_arp());
+            assert!(!s.is_arp());
             assert_eq!(None, s.ipv4_ref());
             assert_eq!(Some(&p), s.ipv6_ref());
             assert_eq!(None, s.arp_ref());
@@ -230,9 +230,9 @@ mod tests {
             let p = ArpPacketSlice::from_slice(&bytes).unwrap();
             let s = NetSlice::Arp(p.clone());
             assert_eq!(None, s.ip_payload_ref());
-            assert_eq!(false, s.is_ip());
-            assert_eq!(false, s.is_ipv4());
-            assert_eq!(false, s.is_ipv6());
+            assert!(!s.is_ip());
+            assert!(!s.is_ipv4());
+            assert!(!s.is_ipv6());
             assert!(s.is_arp());
             assert_eq!(None, s.ipv4_ref());
             assert_eq!(None, s.ipv6_ref());

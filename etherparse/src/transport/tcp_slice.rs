@@ -433,7 +433,7 @@ mod test {
         ) {
             let payload: [u8;4] = [1,2,3,4];
             let mut data = Vec::with_capacity(
-                tcp.header_len() as usize +
+                tcp.header_len() +
                 payload.len()
             );
             data.extend_from_slice(&tcp.to_bytes());
@@ -465,7 +465,7 @@ mod test {
             let payload: [u8;4] = [1,2,3,4];
             let data = {
                 let mut data = Vec::with_capacity(
-                    tcp.header_len() as usize +
+                    tcp.header_len() +
                     payload.len()
                 );
                 data.extend_from_slice(&tcp.to_bytes());
@@ -481,7 +481,7 @@ mod test {
             }
 
             // too little data to even decode the header
-            for len in 0..(tcp.header_len() as usize) {
+            for len in 0..tcp.header_len() {
                 assert_eq!(
                     TcpSlice::from_slice(&data[..len]).unwrap_err(),
                     Len(err::LenError {
@@ -521,7 +521,7 @@ mod test {
             let payload: [u8;4] = [1,2,3,4];
             let data = {
                 let mut data = Vec::with_capacity(
-                    tcp.header_len() as usize +
+                    tcp.header_len() +
                     payload.len()
                 );
                 data.extend_from_slice(&tcp.to_bytes());
@@ -635,9 +635,9 @@ mod test {
         {
             // write the tcp header
             let tcp: TcpHeader = Default::default();
-            let mut data = Vec::with_capacity(usize::from(core::u16::MAX) + 1);
+            let mut data = Vec::with_capacity(usize::from(u16::MAX) + 1);
             data.extend_from_slice(&tcp.to_bytes());
-            data.resize(usize::from(core::u16::MAX) + 1, 0); // payload
+            data.resize(usize::from(u16::MAX) + 1, 0); // payload
 
             let slice = TcpSlice::from_slice(&data).unwrap();
 
@@ -645,7 +645,7 @@ mod test {
                 slice.calc_checksum_ipv4([0; 4], [0; 4]),
                 Err(ValueTooBigError {
                     actual: data.len(),
-                    max_allowed: usize::from(core::u16::MAX),
+                    max_allowed: usize::from(u16::MAX),
                     value_type: ValueType::TcpPayloadLengthIpv4,
                 })
             );
@@ -701,7 +701,7 @@ mod test {
                     use core::ptr::NonNull;
                     core::slice::from_raw_parts(
                         NonNull::<u8>::dangling().as_ptr(),
-                        (core::u32::MAX as usize) + 1,
+                        (u32::MAX as usize) + 1,
                     )
                 },
             };
@@ -713,8 +713,8 @@ mod test {
                     [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,],
                 ),
                 Err(ValueTooBigError {
-                    actual: (core::u32::MAX as usize) + 1,
-                    max_allowed: core::u32::MAX as usize,
+                    actual: (u32::MAX as usize) + 1,
+                    max_allowed: u32::MAX as usize,
                     value_type: ValueType::TcpPayloadLengthIpv6,
                 })
             );

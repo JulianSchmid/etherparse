@@ -331,7 +331,7 @@ mod test {
             );
             assert_eq!(
                 TransportHeader::Tcp(tcp.clone()).header_len(),
-                tcp.header_len() as usize
+                tcp.header_len()
             );
             assert_eq!(
                 TransportHeader::Icmpv4(icmpv4.clone()).header_len(),
@@ -368,7 +368,7 @@ mod test {
                 // error case
                 {
                     let mut transport = Udp(udp.clone());
-                    let len = (core::u16::MAX as usize) - UdpHeader::LEN + 1;
+                    let len = (u16::MAX as usize) - UdpHeader::LEN + 1;
                     let tcp_payload = unsafe {
                         //NOTE: The pointer must be initialized with a non null value
                         //      otherwise a key constraint of slices is not fulfilled
@@ -380,10 +380,10 @@ mod test {
                         )
                     };
                     assert_eq!(
-                        transport.update_checksum_ipv4(&ipv4, &tcp_payload),
+                        transport.update_checksum_ipv4(&ipv4, tcp_payload),
                         Err(PayloadLen(ValueTooBigError{
                             actual: len,
-                            max_allowed: (core::u16::MAX as usize) - UdpHeader::LEN,
+                            max_allowed: (u16::MAX as usize) - UdpHeader::LEN,
                             value_type: ValueType::UdpPayloadLengthIpv4
                         }))
                     );
@@ -402,7 +402,7 @@ mod test {
                 //error case
                 {
                     let mut transport = Tcp(tcp.clone());
-                    let len = (core::u16::MAX - tcp.header_len_u16()) as usize + 1;
+                    let len = (u16::MAX - tcp.header_len_u16()) as usize + 1;
                     let tcp_payload = unsafe {
                         //NOTE: The pointer must be initialized with a non null value
                         //      otherwise a key constraint of slices is not fulfilled
@@ -414,10 +414,10 @@ mod test {
                         )
                     };
                     assert_eq!(
-                        transport.update_checksum_ipv4(&ipv4, &tcp_payload),
+                        transport.update_checksum_ipv4(&ipv4, tcp_payload),
                         Err(PayloadLen(ValueTooBigError{
                             actual: len,
-                            max_allowed: (core::u16::MAX as usize) - usize::from(tcp.header_len()),
+                            max_allowed: (u16::MAX as usize) - tcp.header_len(),
                             value_type: ValueType::TcpPayloadLengthIpv4
                         }))
                     );
@@ -469,7 +469,7 @@ mod test {
                 //error case
                 {
                     let mut transport = Udp(udp.clone());
-                    let len = (core::u32::MAX as usize) - UdpHeader::LEN + 1;
+                    let len = (u32::MAX as usize) - UdpHeader::LEN + 1;
                     let payload = unsafe {
                         //NOTE: The pointer must be initialized with a non null value
                         //      otherwise a key constraint of slices is not fulfilled
@@ -481,10 +481,10 @@ mod test {
                         )
                     };
                     assert_eq!(
-                        transport.update_checksum_ipv6(&ipv6, &payload),
+                        transport.update_checksum_ipv6(&ipv6, payload),
                         Err(ValueTooBigError{
                             actual: len,
-                            max_allowed: (core::u32::MAX as usize) - UdpHeader::LEN,
+                            max_allowed: (u32::MAX as usize) - UdpHeader::LEN,
                             value_type: ValueType::UdpPayloadLengthIpv6
                         })
                     );
@@ -504,7 +504,7 @@ mod test {
                 //error case
                 {
                     let mut transport = Tcp(tcp.clone());
-                    let len = (core::u32::MAX - tcp.header_len() as u32) as usize + 1;
+                    let len = (u32::MAX - tcp.header_len() as u32) as usize + 1;
                     let tcp_payload = unsafe {
                         //NOTE: The pointer must be initialized with a non null value
                         //      otherwise a key constraint of slices is not fulfilled
@@ -516,10 +516,10 @@ mod test {
                         )
                     };
                     assert_eq!(
-                        transport.update_checksum_ipv6(&ipv6, &tcp_payload),
+                        transport.update_checksum_ipv6(&ipv6, tcp_payload),
                         Err(ValueTooBigError{
                             actual: len,
-                            max_allowed: (core::u32::MAX - tcp.header_len() as u32) as usize,
+                            max_allowed: (u32::MAX - tcp.header_len() as u32) as usize,
                             value_type: ValueType::TcpPayloadLengthIpv6
                         })
                     );
@@ -562,14 +562,14 @@ mod test {
                         use core::ptr::NonNull;
                         core::slice::from_raw_parts(
                             NonNull::<u8>::dangling().as_ptr(),
-                            (core::u32::MAX - 7) as usize
+                            (u32::MAX - 7) as usize
                         )
                     };
                     assert_eq!(
                         transport.update_checksum_ipv6(&ipv6, too_big_slice),
                         Err(ValueTooBigError{
                             actual: too_big_slice.len(),
-                            max_allowed: (core::u32::MAX - 8) as usize,
+                            max_allowed: (u32::MAX - 8) as usize,
                             value_type: ValueType::Icmpv6PayloadLength,
                         })
                     );

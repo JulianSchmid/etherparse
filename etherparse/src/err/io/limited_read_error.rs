@@ -98,7 +98,7 @@ mod test {
                 layer: Layer::Icmpv4,
                 layer_start_offset: 3,
             };
-            assert_eq!(format!("{}", &err), format!("{}", Len(err.clone())));
+            assert_eq!(format!("{}", err), format!("{}", Len(err.clone())));
         }
     }
 

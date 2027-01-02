@@ -115,11 +115,11 @@ mod test {
                 layer: Layer::IpAuthHeader,
                 layer_start_offset: 3,
             };
-            assert_eq!(format!("{}", &err), format!("{}", Len(err.clone())));
+            assert_eq!(format!("{}", err), format!("{}", Len(err.clone())));
         }
         {
             let err = HeaderError::ZeroPayloadLen;
-            assert_eq!(format!("{}", &err), format!("{}", Content(err.clone())));
+            assert_eq!(format!("{}", err), format!("{}", Content(err.clone())));
         }
     }
 

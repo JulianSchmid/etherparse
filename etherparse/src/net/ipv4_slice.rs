@@ -243,13 +243,13 @@ mod test {
                 prop_assert_eq!(
                     &actual.payload,
                     &IpPayloadSlice{
-                        ip_number: ip_number::UDP.into(),
+                        ip_number: ip_number::UDP,
                         fragmented: ipv4_base.is_fragmenting_payload(),
                         len_source: LenSource::Ipv4HeaderTotalLen,
                         payload: &payload
                     }
                 );
-                prop_assert_eq!(actual.payload_ip_number(), ip_number::UDP.into());
+                prop_assert_eq!(actual.payload_ip_number(), ip_number::UDP);
             }
 
             // parsing with extensions
@@ -263,13 +263,13 @@ mod test {
                 prop_assert_eq!(
                     &actual.payload,
                     &IpPayloadSlice{
-                        ip_number: auth.next_header.into(),
+                        ip_number: auth.next_header,
                         fragmented: ipv4_base.is_fragmenting_payload(),
                         len_source: LenSource::Ipv4HeaderTotalLen,
                         payload: &payload
                     }
                 );
-                prop_assert_eq!(actual.payload_ip_number(), auth.next_header.into());
+                prop_assert_eq!(actual.payload_ip_number(), auth.next_header);
             }
 
             // header length error
@@ -293,7 +293,7 @@ mod test {
                 use crate::err::ipv4::HeaderError;
                 // inject invalid icv
                 let mut data = data_without_ext.clone();
-                data[0] = data[0] & 0xf0; // icv 0
+                data[0] &= 0xf0; // icv 0
                 prop_assert_eq!(
                     Ipv4Slice::from_slice(&data).unwrap_err(),
                     SliceError::Header(
@@ -310,7 +310,7 @@ mod test {
                 prop_assert_eq!(
                     Ipv4Slice::from_slice(&data_without_ext[..required_len - 1]).unwrap_err(),
                     SliceError::Len(LenError{
-                        required_len: required_len,
+                        required_len,
                         len: required_len - 1,
                         len_source: LenSource::Slice,
                         layer: Layer::Ipv4Packet,
@@ -327,7 +327,7 @@ mod test {
                 prop_assert_eq!(
                     Ipv4Slice::from_slice(&data_with_ext[..required_len - 1]).unwrap_err(),
                     SliceError::Len(LenError{
-                        required_len: required_len,
+                        required_len,
                         len: required_len - 1,
                         len_source: LenSource::Slice,
                         layer: Layer::Ipv4Packet,

@@ -133,7 +133,7 @@ mod test {
         // debug
         {
             let a = VlanPcp(2);
-            assert_eq!(format!("{:?}", a), format!("VlanPcp(2)"));
+            assert_eq!(format!("{:?}", a), "VlanPcp(2)");
         }
 
         // ord & partial ord

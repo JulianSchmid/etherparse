@@ -35,7 +35,6 @@ impl RedirectCode {
 }
 
 #[cfg(test)]
-
 mod test {
     use crate::icmpv4::{RedirectCode::*, *};
     use alloc::format;
