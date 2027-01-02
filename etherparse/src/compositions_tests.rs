@@ -80,6 +80,8 @@ impl<'a> ComponentTest<'a> {
     ///
     /// The following functions will be checked if they work correctly:
     /// * `SlicedPacket::from_ethernet`
+    /// * `SlicedPacket::from_linux_sll`
+    /// * `LaxPacketHeaders::from_linux_sll`
     /// * `SlicedPacket::from_ip`
     /// * `PacketHeaders::from_ethernet_slice`
     /// * `PacketHeaders::from_ip_slice`
@@ -186,6 +188,7 @@ impl<'a> ComponentTest<'a> {
         }
 
         // packet data starting right after the link layer (tests from_ether_type functions)
+        let ether_type = test.link.clone().unwrap().ethernet2().unwrap().ether_type;
         {
             // remove the link layer
             let ether_down = {
@@ -198,36 +201,17 @@ impl<'a> ComponentTest<'a> {
             let buffer = ether_down.serialize();
 
             // PacketHeaders::from_ether_type
-            ether_down.assert_headers(
-                PacketHeaders::from_ether_type(
-                    test.link.clone().unwrap().ethernet2().unwrap().ether_type,
-                    &buffer[..],
-                )
-                .unwrap(),
-            );
+            ether_down.assert_headers(PacketHeaders::from_ether_type(ether_type, &buffer).unwrap());
 
             // SlicedPacket::from_ether_type
-            ether_down.assert_sliced_packet(
-                SlicedPacket::from_ether_type(
-                    test.link.clone().unwrap().ethernet2().unwrap().ether_type,
-                    &buffer[..],
-                )
-                .unwrap(),
-            );
+            ether_down
+                .assert_sliced_packet(SlicedPacket::from_ether_type(ether_type, &buffer).unwrap());
 
             // create unexpected end of slice errors for the different headers
             for len in ether_down.invalid_ser_lengths() {
                 if let Some(len) = len {
-                    assert!(PacketHeaders::from_ether_type(
-                        test.link.clone().unwrap().ethernet2().unwrap().ether_type,
-                        &buffer[..len]
-                    )
-                    .is_err());
-                    assert!(SlicedPacket::from_ether_type(
-                        test.link.clone().unwrap().ethernet2().unwrap().ether_type,
-                        &buffer[..len]
-                    )
-                    .is_err());
+                    assert!(PacketHeaders::from_ether_type(ether_type, &buffer[..len]).is_err());
+                    assert!(SlicedPacket::from_ether_type(ether_type, &buffer[..len]).is_err());
                 }
             }
         }
@@ -256,6 +240,35 @@ impl<'a> ComponentTest<'a> {
                 if let Some(len) = len {
                     assert!(PacketHeaders::from_ip_slice(&buffer[..len]).is_err());
                     assert!(SlicedPacket::from_ip(&buffer[..len]).is_err());
+                }
+            }
+
+            // Cooked PPP captures carry IP directly. Exercise each IP composition
+            // once per direction, skipping duplicates from VLAN and MACsec (#131).
+            if test.link_exts.is_empty() {
+                let mut ppp = ip_down;
+                for packet_type in [LinuxSllPacketType::HOST, LinuxSllPacketType::OUTGOING] {
+                    ppp.link = Some(LinkHeader::LinuxSll(LinuxSllHeader {
+                        packet_type,
+                        arp_hrd_type: ArpHardwareId::PPP,
+                        sender_address_valid_length: 0,
+                        sender_address: [0; 8],
+                        protocol_type: LinuxSllProtocolType::EtherType(ether_type),
+                    }));
+                    let buffer = ppp.serialize();
+                    ppp.assert_sliced_packet(SlicedPacket::from_linux_sll(&buffer).unwrap());
+
+                    let actual = LaxPacketHeaders::from_linux_sll(&buffer).unwrap();
+                    assert_eq!(None, actual.stop_err);
+                    assert_eq!(ppp.link, actual.link);
+                    assert_eq!(ppp.link_exts, actual.link_exts);
+                    assert_eq!(ppp.net, actual.net);
+                    assert_eq!(ppp.transport, actual.transport);
+                    assert_eq!(ppp.payload, actual.payload.slice());
+
+                    for len in ppp.invalid_ser_lengths().into_iter().flatten() {
+                        assert!(SlicedPacket::from_linux_sll(&buffer[..len]).is_err());
+                    }
                 }
             }
         }
