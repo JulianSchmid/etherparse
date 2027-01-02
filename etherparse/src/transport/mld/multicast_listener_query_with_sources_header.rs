@@ -89,6 +89,10 @@ impl MulticastListenerQueryWithSourcesHeader {
     /// Bitshift needed to get to the "flags" part of [`MulticastListenerQueryWithSourcesHeader::raw_byte_16`].
     pub const RAW_BYTE_16_OFFSET_FLAGS: u8 = 4;
 
+    /// Extension flag in the unshifted byte
+    /// ([RFC 9279 §3.1](https://www.rfc-editor.org/rfc/rfc9279.html#section-3.1)).
+    pub const RAW_BYTE_16_MASK_EXTENSION: u8 = 0b1000_0000;
+
     /// Bitmask identifying the "s flag" part of [`MulticastListenerQueryWithSourcesHeader::raw_byte_16`].
     pub const RAW_BYTE_16_MASK_S_FLAG: u8 = 0b0000_1000;
 
@@ -104,6 +108,11 @@ impl MulticastListenerQueryWithSourcesHeader {
     pub fn set_flags(&mut self, value: u8) {
         self.raw_byte_16 = (self.raw_byte_16 & (!Self::RAW_BYTE_16_MASK_FLAGS))
             | ((value << Self::RAW_BYTE_16_OFFSET_FLAGS) & Self::RAW_BYTE_16_MASK_FLAGS);
+    }
+
+    /// Whether the sender indicates the presence of extension TLVs.
+    pub fn extension_flag(&self) -> bool {
+        self.raw_byte_16 & Self::RAW_BYTE_16_MASK_EXTENSION != 0
     }
 
     /// Extract the S flag (Suppress Router-Side Processing) from

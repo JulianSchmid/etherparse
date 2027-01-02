@@ -123,6 +123,13 @@ impl<'a> MulticastListenerQueryWithSourcesSlice<'a> {
             >> MulticastListenerQueryWithSourcesHeader::RAW_BYTE_16_OFFSET_FLAGS
     }
 
+    /// Whether the sender indicates the presence of extension TLVs.
+    #[inline]
+    pub fn extension_flag(&self) -> bool {
+        self.raw_byte_16() & MulticastListenerQueryWithSourcesHeader::RAW_BYTE_16_MASK_EXTENSION
+            != 0
+    }
+
     /// Extracts the S flag (Suppress Router-Side Processing).
     #[inline]
     pub fn s_flag(&self) -> bool {

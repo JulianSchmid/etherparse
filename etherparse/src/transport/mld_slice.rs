@@ -761,26 +761,29 @@ mod test {
         assert_eq!(report.multicast_address_records().count(), 0);
     }
 
-    /// The report flags come from bytes 4-5 of the ICMPv6 header, so they
-    /// must be readable through both `bytes5to8` and `flags`.
     #[test]
-    fn from_slice_v2_report_flags() {
-        let slice = MldSlice::from_slice(
-            MLDV2_TYPE_MULTICAST_LISTENER_REPORT,
-            report_v2_bytes5to8([0x01, 0x02], 0),
-            &[],
-        )
-        .unwrap();
-        assert_eq!(slice.bytes5to8(), [0x01, 0x02, 0, 0]);
-        match slice {
-            MldSlice::MulticastListenerReportV2(r) => {
-                assert_eq!(r.flags(), [0x01, 0x02]);
-                assert_ne!(
-                    0,
-                    r.flags()[0] & MulticastListenerReportV2Header::FLAGS_0_EXTENSION_MASK
-                );
-            }
-            other => panic!("expected MulticastListenerReportV2, got {:?}", other),
+    fn v2_extension_flag_is_the_first_bit_on_the_wire() {
+        for (byte, expected) in [(0x80, true), (0x01, false), (0x7f, false), (0xff, true)] {
+            let mut query = [0; 20];
+            query[16] = byte;
+            let MldSlice::MulticastListenerQueryWithSources(q) =
+                MldSlice::from_slice(130, [0; 4], &query).unwrap()
+            else {
+                panic!("expected MLDv2 query")
+            };
+            assert_eq!(q.extension_flag(), expected);
+            assert_eq!(q.to_header().extension_flag(), expected);
+
+            let flags = [byte, 0xff, 0, 0];
+            let MldSlice::MulticastListenerReportV2(r) =
+                MldSlice::from_slice(143, flags, &[]).unwrap()
+            else {
+                panic!("expected MLDv2 report")
+            };
+            assert_eq!(r.bytes5to8(), flags);
+            assert_eq!(r.flags(), [byte, 0xff]);
+            assert_eq!(r.extension_flag(), expected);
+            assert_eq!(r.to_header().extension_flag(), expected);
         }
     }
 

@@ -72,6 +72,12 @@ impl<'a> MulticastListenerReportV2Slice<'a> {
         [self.bytes5to8[0], self.bytes5to8[1]]
     }
 
+    /// Whether the sender indicates the presence of extension TLVs.
+    #[inline]
+    pub fn extension_flag(&self) -> bool {
+        self.flags()[0] & MulticastListenerReportV2Header::FLAGS_0_EXTENSION_MASK != 0
+    }
+
     /// Number of multicast address records declared in the report
     /// ("Nr of Mcast Address Records (M)").
     #[inline]

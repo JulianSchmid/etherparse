@@ -63,8 +63,14 @@ impl MulticastListenerReportV2Header {
     /// multicast address records).
     pub const PAYLOAD_LEN: usize = Self::LEN - 8;
 
-    /// Mask of "extension" flag in `MulticastListenerReportV2Header::flags[0]`.
-    pub const FLAGS_0_EXTENSION_MASK: u8 = 0b0000_0001;
+    /// The Extension flag occupies the most significant bit of `flags[0]`
+    /// ([RFC 9279 §3.2](https://www.rfc-editor.org/rfc/rfc9279.html#section-3.2)).
+    pub const FLAGS_0_EXTENSION_MASK: u8 = 0b1000_0000;
+
+    /// Whether the sender indicates the presence of extension TLVs.
+    pub fn extension_flag(&self) -> bool {
+        self.flags[0] & Self::FLAGS_0_EXTENSION_MASK != 0
+    }
 }
 
 #[cfg(test)]
@@ -77,12 +83,12 @@ mod test {
     use proptest::prelude::*;
 
     /// The MLDv2 report header is just the 8 byte ICMPv6 header, and the
-    /// extension flag must stay the lowest bit of the first flags byte.
+    /// extension flag must stay the highest bit of the first flags byte.
     #[test]
     fn constants() {
         assert_eq!(8, MulticastListenerReportV2Header::LEN);
         assert_eq!(
-            0b0000_0001,
+            0b1000_0000,
             MulticastListenerReportV2Header::FLAGS_0_EXTENSION_MASK
         );
     }
