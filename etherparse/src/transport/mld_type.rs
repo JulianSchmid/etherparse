@@ -6,7 +6,7 @@ pub enum MldType {
     /// Multicast Listener Query message type (MLDv1 version, type = 130 and static size).
     MulticastListenerQuery(mld::MulticastListenerQueryType),
 
-    /// Multicast Listener Query message type (MLDv2 version, type = 130 and dynamic size) with sources.
+    /// Multicast Listener Query message type (MLDv2 version, type = 130 and dynamic size) with zero or more sources.
     MulticastListenerQueryWithSources(mld::MulticastListenerQueryWithSourcesHeader),
 
     /// Multicast Listener Report message type (introduced in MLDv1, type = 131).

@@ -17,18 +17,22 @@ use crate::{mld::*, *};
 /// [`Icmpv6Slice::is_checksum_valid`].
 ///
 /// ```
+/// use core::net::Ipv6Addr;
 /// use etherparse::{Icmpv6Slice, MldSlice};
 ///
-/// // MLDv1 Report for ff02::1234 (checksum omitted here).
+/// // MLDv1 Report sent from fe80::1 to ff02::1234.
+/// let source = "fe80::1".parse::<Ipv6Addr>().unwrap();
+/// let group = "ff02::1234".parse::<Ipv6Addr>().unwrap();
 /// let bytes = [
-///     131, 0, 0, 0, 0, 0, 0, 0,
+///     131, 0, 0x5b, 0xbd, 0, 0, 0, 0,
 ///     0xff, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x12, 0x34,
 /// ];
 /// let icmpv6 = Icmpv6Slice::from_slice(&bytes).unwrap();
-/// if let Some(MldSlice::MulticastListenerReportV1(report)) = icmpv6.mld().unwrap() {
-///     let group = core::net::Ipv6Addr::from(report.multicast_address());
-///     assert_eq!(group, "ff02::1234".parse::<core::net::Ipv6Addr>().unwrap());
-/// }
+/// assert!(icmpv6.is_checksum_valid(source.octets(), group.octets()));
+/// let Some(MldSlice::MulticastListenerReportV1(report)) = icmpv6.mld().unwrap() else {
+///     panic!("expected an MLDv1 Report")
+/// };
+/// assert_eq!(report.multicast_address().octets, group.octets());
 /// ```
 ///
 /// # Important: Caller must trim to the MLD message length
@@ -42,8 +46,9 @@ use crate::{mld::*, *};
 ///
 /// [`Icmpv6Slice::from_slice`] does not limit the ICMPv6 message to the
 /// IPv6 payload length, so the caller **must** trim the input to the exact
-/// MLD message boundary (typically derived from the IPv6 payload length)
-/// before decoding. If extra trailing bytes are present, a query may be
+/// MLD message boundary before decoding. Subtract the length of any IPv6
+/// extension headers from the IPv6 payload length, or use [`SlicedPacket::from_ip`]
+/// to obtain the ICMPv6 slice. If extra trailing bytes are present, a query may be
 /// misidentified as MLDv2.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MldSlice<'a> {
@@ -51,7 +56,7 @@ pub enum MldSlice<'a> {
     MulticastListenerQuery(MulticastListenerQuerySlice<'a>),
 
     /// Multicast Listener Query message (MLDv2, type `130`, >= 20 payload
-    /// octets) with sources.
+    /// octets) with zero or more sources.
     MulticastListenerQueryWithSources(MulticastListenerQueryWithSourcesSlice<'a>),
 
     /// Multicast Listener Report message (MLDv1, type `131`).
@@ -100,7 +105,7 @@ impl<'a> MldSlice<'a> {
     /// be fully contained in the payload.
     ///
     /// The `143` MLDv2 report and unknown types have no minimum payload
-    /// length (a report with zero records has an empty payload). The
+    /// length (a report with zero records can have an empty payload). The
     /// multicast address records of a `143` report are variable length and
     /// are not validated here; use
     /// [`MulticastListenerReportV2Slice::multicast_address_records`] to
@@ -148,7 +153,7 @@ impl<'a> MldSlice<'a> {
                         )
                     })
                 } else {
-                    // A query with a payload length other then 16 and below
+                    // A query with a payload length other than 16 and below
                     // 20 bytes is invalid per RFC 9777.
                     return Err(err::LenError {
                         required_len: if payload.len() < MulticastListenerQueryType::PAYLOAD_LEN {
@@ -680,7 +685,7 @@ mod test {
     /// `fixed_payload_len` must be zero and the records must stay available.
     #[test]
     fn from_slice_v2_report() {
-        let payload = record_bytes(1, 0, &[], multicast_addr(1));
+        let payload = record_bytes(2, 0, &[], multicast_addr(5));
 
         let slice = MldSlice::from_slice(
             MLDV2_TYPE_MULTICAST_LISTENER_REPORT,
@@ -708,7 +713,7 @@ mod test {
         }
     }
 
-    /// A report with zero records has an empty payload, which must be
+    /// A report with zero records can have an empty payload, which must be
     /// accepted and yield an empty record iterator.
     #[test]
     fn from_slice_v2_report_empty_payload() {
@@ -1033,7 +1038,7 @@ mod test {
     /// record with its own type, address & source list.
     #[test]
     fn multicast_address_records_iter_all_records() {
-        let mut payload = record_bytes(1, 0, &[], multicast_addr(1));
+        let mut payload = record_bytes(1, 0, &[source_addr(3), source_addr(4)], multicast_addr(5));
         payload.extend_from_slice(&record_bytes(2, 0, &[source_addr(5)], multicast_addr(2)));
 
         let report = match MldSlice::from_slice(
@@ -1051,8 +1056,8 @@ mod test {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(records.len(), 2);
-        assert_eq!(records[0].multicast_address().octets, multicast_addr(1));
-        assert_eq!(records[0].num_of_sources(), 0);
+        assert_eq!(records[0].multicast_address().octets, multicast_addr(5));
+        assert_eq!(records[0].num_of_sources(), 2);
         assert_eq!(
             records[0].record_type(),
             MulticastAddressRecordType::MODE_IS_INCLUDE
@@ -1116,7 +1121,7 @@ mod test {
             (
                 MLDV2_TYPE_MULTICAST_LISTENER_REPORT,
                 report_v2_bytes5to8([0, 0], 1),
-                record_bytes(1, 0, &[], multicast_addr(4)),
+                record_bytes(2, 0, &[], multicast_addr(4)),
             ),
             (MLDV2_TYPE_MULTICAST_LISTENER_REPORT, [0; 4], vec![]),
             (0xFE, [9, 9, 9, 9], vec![1, 2, 3]),

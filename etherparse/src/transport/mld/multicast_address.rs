@@ -13,7 +13,7 @@ impl MulticastAddress {
     /// Returns true if all 16 octets are zero.
     ///
     /// The unspecified address is what a "general query" carries in the
-    /// multicast address field (see RFC 9777 section 5.1.11).
+    /// multicast address field (see RFC 9777 section 5.1.5).
     pub fn is_zero(&self) -> bool {
         [0u8; 16] == self.octets
     }

@@ -1,6 +1,6 @@
 use crate::mld::{MaxResponseCode, MulticastAddress, Qrv};
 
-/// A multicast listener query message type (MLDv2 version) with source addresses.
+/// A multicast listener query message type (MLDv2 version) with zero or more source addresses.
 ///
 /// ```text
 /// 0                   1                   2                   3
@@ -63,7 +63,7 @@ pub struct MulticastListenerQueryWithSourcesHeader {
 
     /// Number of source addresses present in the query.
     ///
-    /// The actual addresses are seperated into the
+    /// The actual addresses are separated into the
     /// payload part of the message.
     pub num_of_sources: u16,
 }
@@ -104,7 +104,8 @@ impl MulticastListenerQueryWithSourcesHeader {
         (self.raw_byte_16 & Self::RAW_BYTE_16_MASK_FLAGS) >> Self::RAW_BYTE_16_OFFSET_FLAGS
     }
 
-    /// Sets the "flags" in the `raw_byte_16` field.
+    /// Sets the four flags from the low nibble of `value`. Bit 3 (`0x08`) of
+    /// `value` is the extension flag. The S flag and QRV are preserved.
     pub fn set_flags(&mut self, value: u8) {
         self.raw_byte_16 = (self.raw_byte_16 & (!Self::RAW_BYTE_16_MASK_FLAGS))
             | ((value << Self::RAW_BYTE_16_OFFSET_FLAGS) & Self::RAW_BYTE_16_MASK_FLAGS);
@@ -153,8 +154,7 @@ impl MulticastListenerQueryWithSourcesHeader {
     /// Extracts the QRV (Querier's Robustness Variable) from
     /// the `raw_byte_16` field.
     pub fn qrv(&self) -> Qrv {
-        // SAFETY: Safe as the value is guranteed to been within range
-        //         after the mask is applied.
+        // SAFETY: The mask limits the value to three bits.
         unsafe { Qrv::new_unchecked(self.raw_byte_16 & Self::RAW_BYTE_16_MASK_QRV) }
     }
 

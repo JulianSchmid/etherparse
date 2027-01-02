@@ -144,7 +144,7 @@
 //! * [`Icmpv4Slice::from_slice`]
 //! * [`Icmpv6Slice::from_slice`]
 //! * [`IgmpSlice::from_slice`]
-//! * [`MldSlice::from_slice`] (decoded from an already parsed [`Icmpv6Slice`], as MLD is carried within ICMPv6)
+//! * [`Icmpv6Slice::mld`] for MLDv1 and MLDv2 messages carried by ICMPv6
 //!
 //! The resulting data types allow access to both the header(s) and the payload of the layer
 //! and will automatically limit the length of payload if the layer has a length field limiting the
@@ -294,7 +294,9 @@
 //! * Host Extensions for IP Multicasting (IGMPv1) [RFC 1112](https://tools.ietf.org/html/rfc1112)
 //! * Internet Group Management Protocol, Version 2 [RFC 2236](https://tools.ietf.org/html/rfc2236)
 //! * Internet Group Management Protocol, Version 3 [RFC 9776](https://tools.ietf.org/html/rfc9776)
-//! * Multicast Listener Discovery Version 2 (MLDv2) for IPv6 [RFC 9777](https://tools.ietf.org/html/rfc9777)
+//! * IGMPv3 and MLDv2 message extensions [RFC 9279](https://www.rfc-editor.org/rfc/rfc9279.html) (extension flags and raw Additional Data)
+//! * Multicast Listener Discovery Version 2 (MLDv2) for IPv6 [RFC 9777](https://www.rfc-editor.org/rfc/rfc9777.html)
+//! * IANA Considerations for Internet Group Management Protocols [RFC 9778](https://www.rfc-editor.org/rfc/rfc9778.html)
 //
 // # Reason for 'bool_comparison' disable:
 //

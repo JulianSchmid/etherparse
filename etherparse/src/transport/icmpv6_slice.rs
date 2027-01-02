@@ -223,6 +223,8 @@ impl<'a> Icmpv6Slice<'a> {
     }
 
     /// Returns the structured payload of the ICMPv6 message if this type is supported.
+    /// MLD messages return [`icmpv6::Icmpv6PayloadSlice::Raw`] here. Use [`Self::mld`]
+    /// to decode them with the fields from the ICMPv6 header.
     #[inline]
     pub fn payload_slice(&self) -> Result<icmpv6::Icmpv6PayloadSlice<'a>, err::LenError> {
         icmpv6::Icmpv6PayloadSlice::from_type_u8(self.type_u8(), self.code_u8(), self.payload())

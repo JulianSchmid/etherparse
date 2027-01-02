@@ -1,10 +1,7 @@
 use crate::err::ValueTooBigError;
 
-/// 3 bit unsigned integer containing the "Querier's Robustness Variable"
-/// (present in the [`crate::mld::MulticastListenerQueryWithSourcesHeader`].
-///
-/// Established in
-/// [RFC-9777](https://datatracker.ietf.org/doc/html/rfc9777).
+/// Three-bit Querier's Robustness Variable in an MLDv2 query
+/// ([RFC 9777 §5.1.8](https://www.rfc-editor.org/rfc/rfc9777.html#section-5.1.8)).
 #[derive(Copy, Clone, Default, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct Qrv(u8);
 
@@ -167,7 +164,7 @@ mod test {
         // debug
         {
             let a = Qrv(3);
-            assert_eq!(format!("{:?}", a), format!("Qrv(3)"));
+            assert_eq!(format!("{:?}", a), "Qrv(3)");
         }
 
         // ord & partial ord

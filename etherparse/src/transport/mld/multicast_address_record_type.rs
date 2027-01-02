@@ -6,8 +6,7 @@ impl MulticastAddressRecordType {
     /// Indicates that the interface has a filter mode of INCLUDE
     /// for the specified multicast address. The Source Address \[i\]
     /// fields in this Multicast Address Record contain the interface's
-    /// source list for the specified multicast address, if it is
-    /// non-empty.
+    /// non-empty source list for the specified multicast address.
     pub const MODE_IS_INCLUDE: MulticastAddressRecordType = MulticastAddressRecordType(1);
 
     /// Indicates that the interface has a filter mode of EXCLUDE for
@@ -58,7 +57,7 @@ mod test {
     use alloc::format;
 
     /// The record type constants must keep the values assigned by
-    /// RFC 9777 section 5.2.12.
+    /// RFC 9777 section 5.2.13.
     #[test]
     fn constants() {
         assert_eq!(1, MulticastAddressRecordType::MODE_IS_INCLUDE.0);
@@ -79,10 +78,7 @@ mod test {
             MulticastAddressRecordType::default(),
             MulticastAddressRecordType(0)
         );
-        assert_eq!(
-            format!("{:?}", value),
-            format!("MulticastAddressRecordType(1)")
-        );
+        assert_eq!(format!("{:?}", value), "MulticastAddressRecordType(1)");
         assert!(MulticastAddressRecordType(1) < MulticastAddressRecordType(2));
     }
 }
