@@ -38,7 +38,7 @@ use crate::mld::{MaxResponseCode, MulticastAddress, Qrv};
 /// |                                                               |  ↓
 /// +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+  -
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MulticastListenerQueryWithSourcesHeader {
     /// The Maximum Response Code field specifies the maximum time allowed
     /// before sending a responding report.
@@ -316,12 +316,13 @@ mod test {
     }
 
     proptest! {
-        /// `Clone`, `PartialEq` & `Debug` must be derived and hold for any
+        /// `Copy`, `PartialEq` & `Debug` must be derived and hold for any
         /// byte 16 value.
         #[test]
-        fn clone_eq_debug(raw_byte_16 in any::<u8>()) {
+        fn copy_eq_debug(raw_byte_16 in any::<u8>()) {
             let header = test_header(raw_byte_16);
-            prop_assert_eq!(&header, &header.clone());
+            let copy = header;
+            prop_assert_eq!(header, copy);
             let dbg = format!("{:?}", header);
             prop_assert!(
                 dbg.starts_with("MulticastListenerQueryWithSourcesHeader"),

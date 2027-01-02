@@ -1,7 +1,7 @@
 use crate::mld;
 
 /// MLD message types specific data (excluding checksum).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MldType {
     /// Multicast Listener Query message type (MLDv1 version, type = 130 and static size).
     MulticastListenerQuery(mld::MulticastListenerQueryType),

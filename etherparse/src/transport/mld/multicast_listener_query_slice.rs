@@ -78,6 +78,13 @@ impl<'a> MulticastListenerQuerySlice<'a> {
         }
     }
 
+    /// Returns the bytes after the multicast address. This is always empty
+    /// because only a 24-byte message is classified as an MLDv1 query.
+    #[inline]
+    pub fn payload(&self) -> &'a [u8] {
+        &self.slice[MulticastListenerQueryType::PAYLOAD_LEN..]
+    }
+
     /// Returns the slice containing the ICMPv6 payload of the MLD message.
     #[inline]
     pub fn slice(&self) -> &'a [u8] {

@@ -292,13 +292,7 @@ impl<'a> MldSlice<'a> {
     #[inline]
     pub fn payload(&self) -> &'a [u8] {
         match self {
-            MldSlice::MulticastListenerQuery(s) => {
-                // v1 queries always have a payload of exactly 16 bytes, so
-                // nothing is left after the fixed part.
-                s.slice()
-                    .get(MulticastListenerQueryType::PAYLOAD_LEN..)
-                    .unwrap_or(&[])
-            }
+            MldSlice::MulticastListenerQuery(s) => s.payload(),
             MldSlice::MulticastListenerQueryWithSources(s) => s.payload(),
             MldSlice::MulticastListenerReportV1(s) => s.payload(),
             MldSlice::MulticastListenerReportV2(s) => s.payload(),
