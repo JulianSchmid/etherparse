@@ -6,7 +6,7 @@ use crate::*;
 pub enum SliceError {
     /// Length related errors (e.g. not enough data in slice).
     Len(err::LenError),
-    /// Error when decoding an Linux SLL header.
+    /// Error when decoding a Linux SLL header.
     LinuxSll(err::linux_sll::HeaderError),
     /// Error when decoding MACsec header.
     Macsec(err::macsec::HeaderError),

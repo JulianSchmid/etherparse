@@ -6,7 +6,7 @@ use crate::{err::Layer, *};
 /// the different headers & payload.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LaxSlicedPacket<'a> {
-    /// Ethernet II header if present.
+    /// Ethernet II or Linux Cooked Capture v1 (SLL) header, if present.
     pub link: Option<LinkSlice<'a>>,
 
     /// Link extensions (VLAN & MAC Sec headers).
@@ -90,6 +90,49 @@ impl<'a> LaxSlicedPacket<'a> {
     /// ```
     pub fn from_ethernet(slice: &'a [u8]) -> Result<LaxSlicedPacket<'a>, err::LenError> {
         LaxSlicedPacketCursor::parse_from_ethernet2(slice)
+    }
+
+    /// Separates a network packet slice into different slices containing the
+    /// headers from the Linux Cooked Capture v1 (SLL) header downwards with lax
+    /// length checks and non-terminating errors.
+    ///
+    /// An invalid or truncated SLL header returns an error. Errors in later
+    /// layers are reported in [`Self::stop_err`]. For protocols other than
+    /// EtherTypes, use [`LinkSlice::sll_payload`] on the link to access the
+    /// protocol identifier and payload.
+    ///
+    /// # Example
+    ///
+    /// Basic usage:
+    ///
+    ///```
+    /// # use etherparse::{PacketBuilder, LinuxSllPacketType};
+    /// # let builder = PacketBuilder::
+    /// #    linux_sll(LinuxSllPacketType::OTHERHOST, 6, [1,2,3,4,5,6,0,0])
+    /// #    .ipv4([192,168,1,1], [192,168,1,2], 20)
+    /// #    .udp(21, 1234);
+    /// # let payload = [1,2,3,4,5,6,7,8];
+    /// # let mut packet = vec![0; builder.size(payload.len())];
+    /// # builder.write_to_slice(&mut packet, &payload).unwrap();
+    /// use etherparse::LaxSlicedPacket;
+    ///
+    /// match LaxSlicedPacket::from_linux_sll(&packet) {
+    ///     Err(value) => println!("Invalid SLL header: {:?}", value),
+    ///     Ok(value) => {
+    ///         if let Some((err, layer)) = &value.stop_err {
+    ///             println!("Stopped at {}: {}", layer, err);
+    ///         }
+    ///         println!("link: {:?}", value.link);
+    ///         println!("link_exts: {:?}", value.link_exts); // vlan & macsec
+    ///         println!("net: {:?}", value.net); // ip & arp
+    ///         println!("transport: {:?}", value.transport);
+    ///     }
+    /// };
+    /// ```
+    pub fn from_linux_sll(
+        slice: &'a [u8],
+    ) -> Result<LaxSlicedPacket<'a>, err::linux_sll::HeaderSliceError> {
+        LaxSlicedPacketCursor::parse_from_linux_sll(slice)
     }
 
     /// Separates a network packet slice into different slices containing the headers using
@@ -258,11 +301,9 @@ impl<'a> LaxSlicedPacket<'a> {
         result
     }
 
-    /// Returns the last ether payload of the packet (if one is present).
-    ///
-    /// If VLAN header is present the payload after the most inner VLAN
-    /// header is returned and if there is no VLAN header is present in the
-    /// link field is returned.
+    /// Returns the EtherType payload after the innermost link extension, or
+    /// the link header if there are no extensions. For SLL, only
+    /// [`LinuxSllProtocolType::EtherType`] identifies an EtherType payload.
     pub fn ether_payload(&self) -> Option<LaxEtherPayloadSlice<'a>> {
         if let Some(link_ext) = self.link_exts.last() {
             match link_ext {
@@ -284,52 +325,14 @@ impl<'a> LaxSlicedPacket<'a> {
                 }),
                 LaxLinkExtSlice::Macsec(macsec_slice) => macsec_slice.ether_payload(),
             }
-        } else if let Some(link) = self.link.as_ref() {
-            match link {
-                LinkSlice::Ethernet2(e) => {
-                    let p = e.payload();
-                    Some(LaxEtherPayloadSlice {
-                        incomplete: false,
-                        ether_type: p.ether_type,
-                        len_source: LenSource::Slice,
-                        payload: p.payload,
-                    })
-                }
-                LinkSlice::LinuxSll(e) => match e.protocol_type() {
-                    LinuxSllProtocolType::EtherType(_)
-                    | LinuxSllProtocolType::LinuxNonstandardEtherType(_) => {
-                        let p = EtherPayloadSlice::try_from(e.payload()).ok()?;
-                        Some(LaxEtherPayloadSlice {
-                            incomplete: false,
-                            ether_type: p.ether_type,
-                            len_source: LenSource::Slice,
-                            payload: p.payload,
-                        })
-                    }
-                    _ => None,
-                },
-                LinkSlice::EtherPayload(p) => Some(LaxEtherPayloadSlice {
-                    incomplete: false,
-                    ether_type: p.ether_type,
-                    len_source: LenSource::Slice,
-                    payload: p.payload,
-                }),
-                LinkSlice::LinuxSllPayload(e) => match e.protocol_type {
-                    LinuxSllProtocolType::EtherType(_)
-                    | LinuxSllProtocolType::LinuxNonstandardEtherType(_) => {
-                        let p = EtherPayloadSlice::try_from(e.clone()).ok()?;
-                        Some(LaxEtherPayloadSlice {
-                            incomplete: false,
-                            ether_type: p.ether_type,
-                            len_source: LenSource::Slice,
-                            payload: p.payload,
-                        })
-                    }
-                    _ => None,
-                },
-            }
         } else {
-            None
+            let payload = self.link.as_ref()?.ether_payload()?;
+            Some(LaxEtherPayloadSlice {
+                incomplete: false,
+                ether_type: payload.ether_type,
+                len_source: LenSource::Slice,
+                payload: payload.payload,
+            })
         }
     }
 
@@ -808,6 +811,16 @@ mod test {
                     incomplete: false,
                 })
             );
+        }
+    }
+
+    #[test]
+    fn from_linux_sll() {
+        let test = TestPacket::linux_sll();
+        from_x_slice_link_exts_variants(&test);
+        let data = test.to_vec(&[]);
+        for len in 0..LinuxSllHeader::LEN {
+            assert_test_result(&test, &[], &data[..len], None, None);
         }
     }
 
@@ -1831,21 +1844,32 @@ mod test {
             }
         }
 
-        // from_ethernet_slice
-        if test.link.is_some() {
-            if data.len() < Ethernet2Header::LEN {
-                assert_eq!(
-                    LenError {
-                        required_len: Ethernet2Header::LEN,
-                        len: data.len(),
-                        len_source: LenSource::Slice,
-                        layer: Layer::Ethernet2Header,
-                        layer_start_offset: 0
-                    },
-                    LaxSlicedPacket::from_ethernet(&data).unwrap_err()
-                );
+        if let Some(link) = &test.link {
+            if data.len() < link.header_len() {
+                let expected = |layer| LenError {
+                    required_len: link.header_len(),
+                    len: data.len(),
+                    len_source: LenSource::Slice,
+                    layer,
+                    layer_start_offset: 0,
+                };
+                match link {
+                    LinkHeader::Ethernet2(_) => assert_eq!(
+                        Err(expected(Layer::Ethernet2Header)),
+                        LaxSlicedPacket::from_ethernet(data)
+                    ),
+                    LinkHeader::LinuxSll(_) => assert_eq!(
+                        Err(err::linux_sll::HeaderSliceError::Len(expected(
+                            Layer::LinuxSllHeader
+                        ))),
+                        LaxSlicedPacket::from_linux_sll(data)
+                    ),
+                }
             } else {
-                let actual = LaxSlicedPacket::from_ethernet(&data).unwrap();
+                let actual = match link {
+                    LinkHeader::Ethernet2(_) => LaxSlicedPacket::from_ethernet(data).unwrap(),
+                    LinkHeader::LinuxSll(_) => LaxSlicedPacket::from_linux_sll(data).unwrap(),
+                };
                 assert_eq!(actual.stop_err, expected_stop_err);
                 match expected_stop_err.as_ref().map(|v| v.1) {
                     None => {

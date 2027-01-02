@@ -7,6 +7,7 @@ use arrayvec::ArrayVec;
 /// You can use
 ///
 /// * [`PacketHeaders::from_ethernet_slice`]
+/// * [`PacketHeaders::from_linux_sll`]
 /// * [`PacketHeaders::from_ether_type`]
 /// * [`PacketHeaders::from_ip_slice`]
 ///
@@ -14,7 +15,7 @@ use arrayvec::ArrayVec;
 /// struct as a result.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PacketHeaders<'a> {
-    /// Ethernet II header if present.
+    /// Ethernet II or Linux Cooked Capture v1 (SLL) header, if present.
     pub link: Option<LinkHeader>,
 
     /// Link extension headers (VLAN & MAC Sec headers).
@@ -91,6 +92,68 @@ impl<'a> PacketHeaders<'a> {
             _ => {}
         }
         result
+    }
+
+    /// Decodes a network packet into different headers from a slice that starts with a Linux Cooked Capture v1 (SLL) header.
+    ///
+    /// For an EtherType, parsing continues with [`Self::from_ether_type`].
+    /// For other protocols, [`PayloadSlice::LinuxSll`] retains the protocol
+    /// identifier and the bytes following the SLL header.
+    ///
+    /// # Example
+    ///
+    /// Basic usage:
+    ///
+    ///```
+    /// # use etherparse::{PacketBuilder, LinuxSllPacketType};
+    /// # let builder = PacketBuilder::
+    /// #    linux_sll(LinuxSllPacketType::OTHERHOST, 6, [1,2,3,4,5,6,0,0])
+    /// #    .ipv4([192,168,1,1], [192,168,1,2], 20)
+    /// #    .udp(21, 1234);
+    /// # let payload = [1,2,3,4,5,6,7,8];
+    /// # let mut packet = vec![0; builder.size(payload.len())];
+    /// # builder.write_to_slice(&mut packet, &payload).unwrap();
+    /// use etherparse::PacketHeaders;
+    ///
+    /// match PacketHeaders::from_linux_sll(&packet) {
+    ///     Err(value) => println!("Err {:?}", value),
+    ///     Ok(value) => {
+    ///         println!("link: {:?}", value.link);
+    ///         println!("link_exts: {:?}", value.link_exts); // vlan & macsec
+    ///         println!("net: {:?}", value.net); // ip & arp
+    ///         println!("transport: {:?}", value.transport);
+    ///     }
+    /// }
+    /// ```
+    pub fn from_linux_sll(slice: &'a [u8]) -> Result<PacketHeaders<'a>, err::packet::SliceError> {
+        use err::packet::SliceError::*;
+
+        let (linux_sll, payload) = LinuxSllHeader::from_slice(slice).map_err(|err| match err {
+            err::linux_sll::HeaderSliceError::Len(err) => Len(err),
+            err::linux_sll::HeaderSliceError::Content(err) => LinuxSll(err),
+        })?;
+
+        match linux_sll.protocol_type {
+            LinuxSllProtocolType::EtherType(ether_type) => {
+                let mut result = Self::from_ether_type(ether_type, payload);
+                match &mut result {
+                    Ok(result) => result.link = Some(LinkHeader::LinuxSll(linux_sll)),
+                    Err(Len(err)) => err.layer_start_offset += linux_sll.header_len(),
+                    _ => {}
+                }
+                result
+            }
+            protocol_type => Ok(PacketHeaders {
+                link: Some(LinkHeader::LinuxSll(linux_sll)),
+                link_exts: ArrayVec::new_const(),
+                net: None,
+                transport: None,
+                payload: PayloadSlice::LinuxSll(LinuxSllPayloadSlice {
+                    protocol_type,
+                    payload,
+                }),
+            }),
+        }
     }
 
     /// Tries to decode a network packet into different headers using the
@@ -698,6 +761,23 @@ mod test {
                 ids.push(VlanId::try_new(3).unwrap());
                 ids
             });
+        }
+    }
+
+    #[test]
+    fn from_linux_sll() {
+        let test = TestPacket::linux_sll();
+        from_x_slice_link_exts_variants(&test);
+        let data = test.to_vec(&[]);
+        for len in 0..LinuxSllHeader::LEN {
+            let err = LenError {
+                required_len: LinuxSllHeader::LEN,
+                len,
+                len_source: LenSource::Slice,
+                layer: Layer::LinuxSllHeader,
+                layer_start_offset: 0,
+            };
+            from_slice_assert_err(&test, &data[..len], SliceError::Len(err));
         }
     }
 
@@ -1539,9 +1619,12 @@ mod test {
         // write data
         let data = test.to_vec(&payload);
 
-        // from_ethernet_slice
-        if test.link.is_some() {
-            let result = PacketHeaders::from_ethernet_slice(&data).unwrap();
+        if let Some(link) = &test.link {
+            let result = match link {
+                LinkHeader::Ethernet2(_) => PacketHeaders::from_ethernet_slice(&data),
+                LinkHeader::LinuxSll(_) => PacketHeaders::from_linux_sll(&data),
+            }
+            .unwrap();
             assert_eq!(result.link, test.link);
             assert_eq!(result.link_exts, test.link_exts);
             assert_eq!(result.net, test.net);
@@ -1627,12 +1710,12 @@ mod test {
     /// Check that the given errors get triggered if presented with the given
     /// data.
     fn from_slice_assert_err(test: &TestPacket, data: &[u8], err: SliceError) {
-        // from_ethernet_slice
-        if test.link.is_some() {
-            assert_eq!(
-                err.clone(),
-                PacketHeaders::from_ethernet_slice(&data).unwrap_err()
-            );
+        if let Some(link) = &test.link {
+            let result = match link {
+                LinkHeader::Ethernet2(_) => PacketHeaders::from_ethernet_slice(data),
+                LinkHeader::LinuxSll(_) => PacketHeaders::from_linux_sll(data),
+            };
+            assert_eq!(err, result.unwrap_err());
         }
         // from_ether_type (vlan at start)
         if test.link.is_none() && !test.link_exts.is_empty() {

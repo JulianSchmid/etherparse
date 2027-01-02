@@ -40,6 +40,34 @@ impl<'a> LaxSlicedPacketCursor<'a> {
         Ok(cursor.slice_ether_type(payload))
     }
 
+    pub fn parse_from_linux_sll(
+        slice: &'a [u8],
+    ) -> Result<LaxSlicedPacket<'a>, err::linux_sll::HeaderSliceError> {
+        let linux_sll = LinuxSllSlice::from_slice(slice)?;
+        let payload = linux_sll.payload();
+        let cursor = LaxSlicedPacketCursor {
+            offset: linux_sll.header_len(),
+            len_source: LenSource::Slice,
+            result: LaxSlicedPacket {
+                link: Some(LinkSlice::LinuxSll(linux_sll)),
+                link_exts: ArrayVec::new_const(),
+                net: None,
+                transport: None,
+                stop_err: None,
+            },
+        };
+        match payload.protocol_type {
+            LinuxSllProtocolType::EtherType(ether_type) => {
+                Ok(cursor.slice_ether_type(EtherPayloadSlice {
+                    ether_type,
+                    len_source: LenSource::Slice,
+                    payload: payload.payload,
+                }))
+            }
+            _ => Ok(cursor.result),
+        }
+    }
+
     pub fn parse_from_ether_type(ether_type: EtherType, slice: &'a [u8]) -> LaxSlicedPacket<'a> {
         let cursor = LaxSlicedPacketCursor {
             offset: 0,

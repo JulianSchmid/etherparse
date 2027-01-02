@@ -10,6 +10,7 @@ A zero allocation supporting library for parsing & writing a bunch of packet bas
 
 Currently supported are:
 * Ethernet II
+* Linux Cooked Capture v1 (SLL)
 * IEEE 802.1Q VLAN Tagging Header
 * MACsec (IEEE 802.1AE)
 * ARP
@@ -69,6 +70,7 @@ Depending from which point downward you want to slice a package check out the fu
 In case you want to parse cut off packets (e.g. packets returned in in ICMP message) you can use the "lax" parsing methods:
 
 * [`LaxSlicedPacket::from_ethernet`](https://docs.rs/etherparse/0.21.2/etherparse/struct.LaxSlicedPacket.html#method.from_ethernet) for parsing from an Ethernet II header downwards
+* `LaxSlicedPacket::from_linux_sll` for parsing from a Linux Cooked Capture v1 (SLL) downwards
 * [`LaxSlicedPacket::from_ether_type`](https://docs.rs/etherparse/0.21.2/etherparse/struct.LaxSlicedPacket.html#method.from_ether_type) for parsing a slice starting after an Ethernet II header
 * [`LaxSlicedPacket::from_ip`](https://docs.rs/etherparse/0.21.2/etherparse/struct.LaxSlicedPacket.html#method.from_ip) for parsing from an IPv4 or IPv6 downwards
 
@@ -90,6 +92,7 @@ This option is slower then slicing when only few fields are accessed. But it can
 Depending from which point downward you want to unpack a package check out the functions
 
 * [`PacketHeaders::from_ethernet_slice`](https://docs.rs/etherparse/0.21.2/etherparse/struct.PacketHeaders.html#method.from_ethernet_slice) for parsing from an Ethernet II header downwards
+* `PacketHeaders::from_linux_sll` for parsing from a Linux Cooked Capture v1 (SLL) downwards
 * [`PacketHeaders::from_ether_type`](https://docs.rs/etherparse/0.21.2/etherparse/struct.PacketHeaders.html#method.from_ether_type) for parsing a slice starting after an Ethernet II header
 * [`PacketHeaders::from_ip_slice`](https://docs.rs/etherparse/0.21.2/etherparse/struct.PacketHeaders.html#method.from_ip_slice) for parsing from an IPv4 or IPv6 downwards
 

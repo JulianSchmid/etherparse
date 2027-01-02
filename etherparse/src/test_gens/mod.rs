@@ -146,7 +146,7 @@ prop_compose! {
 
 prop_compose! {
     pub fn linux_sll_sender_address_any()
-        (mut sender_address in prop::collection::vec(any::<u8>(), 0..8))
+        (mut sender_address in prop::collection::vec(any::<u8>(), 0..=8))
         -> (u16, [u8; 8])
     {
         let size = sender_address.len().try_into().unwrap();

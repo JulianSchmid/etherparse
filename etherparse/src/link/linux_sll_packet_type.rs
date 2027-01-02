@@ -2,22 +2,17 @@ use core::hint::unreachable_unchecked;
 
 use crate::err::{self};
 
-/// Represents an "Packet type", indicating the direction where it was sent,
-/// used inside a SLL header
+/// The packet type field in a Linux Cooked Capture v1 (SLL) header.
 ///
-/// You can convert `u16` in the valid range to an `LinuxSllType` and the
-/// other way around
+/// Use [`LinuxSllPacketType::try_from`] to check whether a raw value
+/// identifies a supported packet type.
 ///
 /// ```
 /// use etherparse::LinuxSllPacketType;
 ///
-/// // Convert to LinuxSllPacketType using the try_from & try_into trait
-/// let link_type: LinuxSllPacketType = 1_u16.try_into().unwrap();
-/// assert_eq!(LinuxSllPacketType::BROADCAST, link_type);
-///
-/// // convert to u16 using the from & into trait
-/// let num: u16 = LinuxSllPacketType::BROADCAST.into();
-/// assert_eq!(1, num);
+/// let packet_type = LinuxSllPacketType::try_from(1).unwrap();
+/// assert_eq!(packet_type, LinuxSllPacketType::BROADCAST);
+/// assert_eq!(u16::from(packet_type), 1);
 /// ```
 #[derive(Clone, Copy, Eq, PartialEq, Default)]
 pub struct LinuxSllPacketType(u16);

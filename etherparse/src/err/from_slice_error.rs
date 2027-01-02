@@ -13,7 +13,7 @@ pub enum FromSliceError {
     /// not enough data being available).
     Len(LenError),
 
-    /// Error when decoding an Linux SLL header.
+    /// Error when decoding a Linux SLL header.
     LinuxSll(linux_sll::HeaderError),
 
     /// Error when decoding MACsec header.
