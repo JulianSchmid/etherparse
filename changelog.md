@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* Added zero-copy MLDv1 and MLDv2 parsing via `Icmpv6Slice::mld()` and `MldSlice::from_slice` (#167).
+  * Access query intervals, response delays, source addresses, report records, extension flags and raw Additional Data. Report records are validated during iteration.
+  * `MldType` holds the decoded fixed fields. The `mld` module contains the message and record types.
+* **Breaking change** — Exhaustive matches on `err::Layer` and `err::ValueType` must handle `Mld` and `MldQrv`, respectively.
+
 * Added `PacketHeaders::from_linux_sll` and `LaxSlicedPacket::from_linux_sll` for Linux Cooked Capture v1 packets (#203).
 * **Breaking change** — `PayloadSlice::LinuxSll` preserves the protocol identifier and bytes for SLL payloads without an EtherType. Exhaustive matches on `PayloadSlice` must handle the new variant.
 * **Breaking change** — `EtherPayloadSlice::try_from(LinuxSllPayloadSlice)` now returns `Err(())` for `LinuxSllProtocolType::LinuxNonstandardEtherType` values such as CAN. Both `LinkSlice::ether_payload()` and `LaxSlicedPacket::ether_payload()` now return `None` for these values, matching `SlicedPacket::ether_payload()`. Use `LinkSlice::sll_payload()` to access the original protocol and bytes.

@@ -20,6 +20,7 @@ Currently supported are:
 * TCP
 * ICMP & ICMPv6 (not all message types are supported)
 * IGMP (v1, v2 & v3)
+* MLD (v1 & v2)
 
 Reconstruction of fragmented IP packets is also supported, but requires allocations.
 
@@ -120,6 +121,7 @@ It is also possible to only slice one packet layer:
 * [`Icmpv4Slice::from_slice`](https://docs.rs/etherparse/0.21.2/etherparse/struct.Icmpv4Slice.html#method.from_slice)
 * [`Icmpv6Slice::from_slice`](https://docs.rs/etherparse/0.21.2/etherparse/struct.Icmpv6Slice.html#method.from_slice)
 * [`IgmpSlice::from_slice`](https://docs.rs/etherparse/0.21.2/etherparse/enum.IgmpSlice.html#method.from_slice)
+* `Icmpv6Slice::mld` for MLDv1 and MLDv2 messages carried by ICMPv6
 
 The resulting data types allow access to both the header(s) and the payload of the layer
 and will automatically limit the length of payload if the layer has a length field limiting the
@@ -260,6 +262,9 @@ Read the documentations of the different methods for a more details:
 * Host Extensions for IP Multicasting (IGMPv1) [RFC 1112](https://tools.ietf.org/html/rfc1112)
 * Internet Group Management Protocol, Version 2 [RFC 2236](https://tools.ietf.org/html/rfc2236)
 * Internet Group Management Protocol, Version 3 [RFC 9776](https://tools.ietf.org/html/rfc9776)
+* IGMPv3 and MLDv2 message extensions [RFC 9279](https://www.rfc-editor.org/rfc/rfc9279.html) (extension flags and raw Additional Data)
+* Multicast Listener Discovery Version 2 (MLDv2) for IPv6 [RFC 9777](https://www.rfc-editor.org/rfc/rfc9777.html)
+* IANA Considerations for Internet Group Management Protocols [RFC 9778](https://www.rfc-editor.org/rfc/rfc9778.html)
 
 ## License
 Licensed under either of Apache License, Version 2.0 or MIT license at your option. The corresponding license texts can be found in the LICENSE-APACHE file and the LICENSE-MIT file.
