@@ -131,6 +131,25 @@ impl MulticastListenerQueryWithSourcesHeader {
         }
     }
 
+    /// Decodes the Querier's Query Interval Code to seconds
+    /// ([RFC 9777 §5.1.9](https://www.rfc-editor.org/rfc/rfc9777.html#section-5.1.9)).
+    /// A zero code returns zero, leaving the default interval to the caller.
+    #[inline]
+    pub fn query_interval_secs(&self) -> u16 {
+        Self::decode_qqic(self.qqic)
+    }
+
+    #[inline]
+    pub(super) fn decode_qqic(code: u8) -> u16 {
+        if code < 128 {
+            u16::from(code)
+        } else {
+            let mantissa = u16::from(code & 0x0f) | 0x10;
+            let exponent = (code >> 4) & 0x07;
+            mantissa << (exponent + 3)
+        }
+    }
+
     /// Extracts the QRV (Querier's Robustness Variable) from
     /// the `raw_byte_16` field.
     pub fn qrv(&self) -> Qrv {

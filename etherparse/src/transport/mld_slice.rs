@@ -735,6 +735,30 @@ mod test {
     }
 
     #[test]
+    fn query_interval_seconds() {
+        // Linear range, first and last values of the first exponent, next exponent and maximum.
+        for (code, seconds) in [
+            (0, 0),
+            (125, 125),
+            (127, 127),
+            (128, 128),
+            (143, 248),
+            (144, 256),
+            (255, 31744),
+        ] {
+            let payload = v2_query_payload([0; 16], 0, code, &[]);
+            let MldSlice::MulticastListenerQueryWithSources(query) =
+                MldSlice::from_slice(130, [0; 4], &payload).unwrap()
+            else {
+                panic!("expected MLDv2 query")
+            };
+            assert_eq!(query.qqic(), code);
+            assert_eq!(query.query_interval_secs(), seconds);
+            assert_eq!(query.to_header().query_interval_secs(), seconds);
+        }
+    }
+
+    #[test]
     fn v2_extension_flag_is_the_first_bit_on_the_wire() {
         for (byte, expected) in [(0x80, true), (0x01, false), (0x7f, false), (0xff, true)] {
             let mut query = [0; 20];

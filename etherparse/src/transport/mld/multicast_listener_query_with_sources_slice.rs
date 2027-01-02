@@ -154,6 +154,13 @@ impl<'a> MulticastListenerQueryWithSourcesSlice<'a> {
         unsafe { *self.slice.get_unchecked(17) }
     }
 
+    /// Returns the query interval in seconds, or zero for the default interval.
+    /// Use [`Self::qqic`] for the encoded value.
+    #[inline]
+    pub fn query_interval_secs(&self) -> u16 {
+        MulticastListenerQueryWithSourcesHeader::decode_qqic(self.qqic())
+    }
+
     /// Number of source addresses declared in the query.
     #[inline]
     pub fn num_of_sources(&self) -> u16 {
