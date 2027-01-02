@@ -68,12 +68,13 @@ mod test {
         assert_eq!(6, MulticastAddressRecordType::BLOCK_OLD_SOURCES.0);
     }
 
-    /// `Clone`, `Default`, `Debug` & `Ord` must be derived and behave like
+    /// `Copy`, `Default`, `Debug` & `Ord` must be derived and behave like
     /// the derives on the wrapped `u8`.
     #[test]
     fn derived_traits() {
         let value = MulticastAddressRecordType::MODE_IS_INCLUDE;
-        assert_eq!(value, value.clone());
+        let copy = value;
+        assert_eq!(value, copy);
         assert_eq!(
             MulticastAddressRecordType::default(),
             MulticastAddressRecordType(0)

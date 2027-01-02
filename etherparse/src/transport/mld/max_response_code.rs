@@ -31,6 +31,7 @@ pub struct MaxResponseCode(pub u16);
 
 impl MaxResponseCode {
     /// Returns the maximum response delay in milliseconds (converts the raw value).
+    #[inline]
     pub fn as_millis(&self) -> u32 {
         if 0 != self.0 & 0b1000_0000_0000_0000 {
             u32::from((self.0 & 0b0000_1111_1111_1111) | 0x1000)

@@ -1,12 +1,14 @@
 /// A multicast address in an MLD packet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MulticastAddress {
+    /// IPv6 address octets in network order.
     pub octets: [u8; 16],
 }
 
 impl MulticastAddress {
     /// Creates a multicast address from the given 16 octets.
-    pub fn new(address: [u8; 16]) -> Self {
+    #[inline]
+    pub const fn new(address: [u8; 16]) -> Self {
         Self { octets: address }
     }
 
@@ -14,8 +16,9 @@ impl MulticastAddress {
     ///
     /// The unspecified address is what a "general query" carries in the
     /// multicast address field (see RFC 9777 section 5.1.5).
-    pub fn is_zero(&self) -> bool {
-        [0u8; 16] == self.octets
+    #[inline]
+    pub const fn is_zero(&self) -> bool {
+        u128::from_be_bytes(self.octets) == 0
     }
 }
 
