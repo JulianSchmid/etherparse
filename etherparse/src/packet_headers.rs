@@ -7,6 +7,7 @@ use arrayvec::ArrayVec;
 /// You can use
 ///
 /// * [`PacketHeaders::from_ethernet_slice`]
+/// * [`PacketHeaders::from_linux_sll`]
 /// * [`PacketHeaders::from_ether_type`]
 /// * [`PacketHeaders::from_ip_slice`]
 ///
@@ -73,7 +74,7 @@ impl<'a> PacketHeaders<'a> {
     ///         println!("net: {:?}", value.net); // ip & arp
     ///         println!("transport: {:?}", value.transport);
     ///     }
-    /// }
+    /// };
     /// ```
     pub fn from_ethernet_slice(
         slice: &'a [u8],
@@ -91,6 +92,66 @@ impl<'a> PacketHeaders<'a> {
             _ => {}
         }
         result
+    }
+
+    /// Decodes a network packet into different headers from a slice that starts with a Linux Cooked Capture v1 (SLL) header.
+    ///
+    /// The result is returned as a [`PacketHeaders`] struct.
+    ///
+    /// # Example
+    ///
+    /// Basic usage:
+    ///
+    ///```
+    /// # use etherparse::{PacketBuilder, LinuxSllPacketType};
+    /// # let builder = PacketBuilder::
+    /// #    linux_sll(LinuxSllPacketType::OTHERHOST, 6, [1,2,3,4,5,6,0,0])
+    /// #    .ipv4([192,168,1,1], [192,168,1,2], 20)
+    /// #    .udp(21, 1234);
+    /// # let payload = [1,2,3,4,5,6,7,8];
+    /// # let mut packet = Vec::<u8>::with_capacity(builder.size(payload.len()));
+    /// # builder.write(&mut packet, &payload).unwrap();
+    /// use etherparse::PacketHeaders;
+    ///
+    /// match PacketHeaders::from_linux_sll(&packet) {
+    ///     Err(value) => println!("Err {:?}", value),
+    ///     Ok(value) => {
+    ///         println!("link: {:?}", value.link);
+    ///         println!("link_exts: {:?}", value.link_exts); // vlan & macsec
+    ///         println!("net: {:?}", value.net); // ip & arp
+    ///         println!("transport: {:?}", value.transport);
+    ///     }
+    /// }
+    /// ```
+    pub fn from_linux_sll(slice: &'a [u8]) -> Result<PacketHeaders<'a>, err::packet::SliceError> {
+        use err::packet::SliceError::*;
+
+        let (linux_sll, payload) = LinuxSllHeader::from_slice(slice).map_err(|err| match err {
+            err::linux_sll::HeaderSliceError::Len(err) => Len(err),
+            err::linux_sll::HeaderSliceError::Content(err) => LinuxSll(err),
+        })?;
+
+        match linux_sll.protocol_type {
+            LinuxSllProtocolType::EtherType(ether_type) => {
+                let mut result = Self::from_ether_type(ether_type, payload);
+                match &mut result {
+                    Ok(result) => result.link = Some(LinkHeader::LinuxSll(linux_sll)),
+                    Err(Len(err)) => err.layer_start_offset += linux_sll.header_len(),
+                    _ => {}
+                }
+                result
+            }
+            protocol_type => Ok(PacketHeaders {
+                link: Some(LinkHeader::LinuxSll(linux_sll)),
+                link_exts: ArrayVec::new_const(),
+                net: None,
+                transport: None,
+                payload: PayloadSlice::LinuxSll(LinuxSllPayloadSlice {
+                    protocol_type,
+                    payload,
+                }),
+            }),
+        }
     }
 
     /// Tries to decode a network packet into different headers using the
@@ -1669,5 +1730,63 @@ mod test {
         {
             assert_eq!(err, PacketHeaders::from_ip_slice(&data).unwrap_err());
         }
+    }
+}
+
+#[cfg(test)]
+mod linux_sll_tests {
+    use super::*;
+    use alloc::vec::Vec;
+
+    #[test]
+    fn from_linux_sll_parses_ether_type() {
+        let payload = [1, 2, 3, 4];
+        let builder =
+            PacketBuilder::linux_sll(LinuxSllPacketType::HOST, 6, [1, 2, 3, 4, 5, 6, 0, 0])
+                .ipv4([192, 168, 1, 1], [192, 168, 1, 2], 20)
+                .udp(21, 1234);
+        let mut packet = Vec::with_capacity(builder.size(payload.len()));
+        builder.write(&mut packet, &payload).unwrap();
+
+        let actual = PacketHeaders::from_linux_sll(&packet).unwrap();
+        assert!(matches!(actual.link, Some(LinkHeader::LinuxSll(_))));
+        assert!(actual.net.is_some());
+        assert!(actual.transport.is_some());
+        assert_eq!(actual.payload.slice(), &payload);
+    }
+
+    #[test]
+    fn from_linux_sll_keeps_non_ether_type_payload() {
+        let payload = [1, 2, 3, 4];
+        let header = LinuxSllHeader {
+            packet_type: LinuxSllPacketType::HOST,
+            arp_hrd_type: ArpHardwareId::NETLINK,
+            sender_address_valid_length: 0,
+            sender_address: [0; 8],
+            protocol_type: LinuxSllProtocolType::NetlinkProtocolType(0),
+        };
+        let mut data = Vec::with_capacity(header.header_len() + payload.len());
+        header.write(&mut data).unwrap();
+        data.extend_from_slice(&payload);
+
+        let actual = PacketHeaders::from_linux_sll(&data).unwrap();
+        assert_eq!(actual.link, Some(LinkHeader::LinuxSll(header.clone())));
+        assert!(actual.net.is_none());
+        assert!(actual.transport.is_none());
+        assert_eq!(
+            actual.payload,
+            PayloadSlice::LinuxSll(LinuxSllPayloadSlice {
+                protocol_type: header.protocol_type,
+                payload: &payload,
+            })
+        );
+    }
+
+    #[test]
+    fn from_linux_sll_reports_short_header() {
+        assert!(matches!(
+            PacketHeaders::from_linux_sll(&[]),
+            Err(err::packet::SliceError::Len(_))
+        ));
     }
 }

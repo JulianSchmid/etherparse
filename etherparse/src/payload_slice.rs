@@ -10,6 +10,9 @@ pub enum PayloadSlice<'a> {
     /// (e.g. after an ethernet II or vlan header).
     Ether(EtherPayloadSlice<'a>),
 
+    /// Payload of a Linux Cooked Capture v1 (SLL) packet.
+    LinuxSll(LinuxSllPayloadSlice<'a>),
+
     /// MACsec encrypted or modified payload.
     MacsecMod(&'a [u8]),
 
@@ -41,6 +44,7 @@ impl<'a> PayloadSlice<'a> {
         match self {
             PayloadSlice::Empty => &[],
             PayloadSlice::Ether(s) => s.payload,
+            PayloadSlice::LinuxSll(s) => s.payload,
             PayloadSlice::MacsecMod(s) => s,
             PayloadSlice::Ip(s) => s.payload,
             PayloadSlice::Udp(s) => s,
@@ -99,6 +103,14 @@ mod test {
             Ether(EtherPayloadSlice {
                 ether_type: EtherType::IPV4,
                 len_source: LenSource::Slice,
+                payload: &payload
+            })
+            .slice(),
+            &payload
+        );
+        assert_eq!(
+            LinuxSll(LinuxSllPayloadSlice {
+                protocol_type: LinuxSllProtocolType::EtherType(EtherType::IPV4),
                 payload: &payload
             })
             .slice(),

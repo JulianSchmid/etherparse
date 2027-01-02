@@ -92,6 +92,43 @@ impl<'a> LaxSlicedPacket<'a> {
         LaxSlicedPacketCursor::parse_from_ethernet2(slice)
     }
 
+    /// Separates a network packet slice into different slices containing the
+    /// headers from the Linux Cooked Capture v1 (SLL) header downwards with lax
+    /// length checks and non-terminating errors.
+    ///
+    /// The result is returned as a [`LaxSlicedPacket`] struct. This function
+    /// assumes the given data starts with a Linux Cooked Capture v1 (SLL)
+    /// header.
+    ///
+    /// # Example
+    ///
+    /// Basic usage:
+    ///
+    ///```
+    /// # use etherparse::{LaxSlicedPacket, PacketBuilder, LinuxSllPacketType};
+    /// # let builder = PacketBuilder::
+    /// #    linux_sll(LinuxSllPacketType::OTHERHOST, 6, [1,2,3,4,5,6,0,0])
+    /// #    .ipv4([192,168,1,1], [192,168,1,2], 20)
+    /// #    .udp(21, 1234);
+    /// # let payload = [1,2,3,4,5,6,7,8];
+    /// # let mut packet = Vec::<u8>::with_capacity(builder.size(payload.len()));
+    /// # builder.write(&mut packet, &payload).unwrap();
+    /// match LaxSlicedPacket::from_linux_sll(&packet) {
+    ///     Err(value) => println!("Err {:?}", value),
+    ///     Ok(value) => {
+    ///         println!("link: {:?}", value.link);
+    ///         println!("link_exts: {:?}", value.link_exts); // vlan & macsec
+    ///         println!("net: {:?}", value.net); // ip & arp
+    ///         println!("transport: {:?}", value.transport);
+    ///     }
+    /// };
+    /// ```
+    pub fn from_linux_sll(
+        slice: &'a [u8],
+    ) -> Result<LaxSlicedPacket<'a>, err::linux_sll::HeaderSliceError> {
+        LaxSlicedPacketCursor::parse_from_linux_sll(slice)
+    }
+
     /// Separates a network packet slice into different slices containing the headers using
     /// the given `ether_type` number to identify the first header with lax length
     /// checks and non-terminating errors.
@@ -2073,5 +2110,58 @@ mod test {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod linux_sll_tests {
+    use super::*;
+    use alloc::vec::Vec;
+
+    #[test]
+    fn from_linux_sll_parses_ether_type() {
+        let payload = [1, 2, 3, 4];
+        let builder =
+            PacketBuilder::linux_sll(LinuxSllPacketType::HOST, 6, [1, 2, 3, 4, 5, 6, 0, 0])
+                .ipv4([192, 168, 1, 1], [192, 168, 1, 2], 20)
+                .udp(21, 1234);
+        let mut packet = Vec::with_capacity(builder.size(payload.len()));
+        builder.write(&mut packet, &payload).unwrap();
+
+        let actual = LaxSlicedPacket::from_linux_sll(&packet).unwrap();
+        assert!(matches!(actual.link, Some(LinkSlice::LinuxSll(_))));
+        assert!(actual.net.is_some());
+        assert!(actual.transport.is_some());
+        assert!(actual.stop_err.is_none());
+    }
+
+    #[test]
+    fn from_linux_sll_keeps_non_ether_type_payload() {
+        let payload = [1, 2, 3, 4];
+        let header = LinuxSllHeader {
+            packet_type: LinuxSllPacketType::HOST,
+            arp_hrd_type: ArpHardwareId::NETLINK,
+            sender_address_valid_length: 0,
+            sender_address: [0; 8],
+            protocol_type: LinuxSllProtocolType::NetlinkProtocolType(0),
+        };
+        let mut data = Vec::with_capacity(header.header_len() + payload.len());
+        header.write(&mut data).unwrap();
+        data.extend_from_slice(&payload);
+
+        let actual = LaxSlicedPacket::from_linux_sll(&data).unwrap();
+        assert!(matches!(actual.link, Some(LinkSlice::LinuxSll(_))));
+        assert!(actual.net.is_none());
+        assert!(actual.transport.is_none());
+        assert!(actual.stop_err.is_none());
+        assert!(actual.ether_payload().is_none());
+    }
+
+    #[test]
+    fn from_linux_sll_reports_short_header() {
+        assert!(matches!(
+            LaxSlicedPacket::from_linux_sll(&[]),
+            Err(err::linux_sll::HeaderSliceError::Len(_))
+        ));
     }
 }
