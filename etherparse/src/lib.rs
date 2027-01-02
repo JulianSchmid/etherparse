@@ -2,6 +2,7 @@
 //!
 //! Currently supported are:
 //! * Ethernet II
+//! * Linux Cooked Capture v1 (SLL)
 //! * IEEE 802.1Q VLAN Tagging Header
 //! * MACsec (IEEE 802.1AE)
 //! * ARP
@@ -21,7 +22,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! etherparse = "0.21.1"
+//! etherparse = "0.21.2"
 //! ```
 //!
 //! # What is etherparse?
@@ -78,6 +79,7 @@
 //! In case you want to parse cut off packets (e.g. packets returned in in ICMP message) you can use the "lax" parsing methods:
 //!
 //! * [`LaxSlicedPacket::from_ethernet`] for parsing from an Ethernet II header downwards
+//! * [`LaxSlicedPacket::from_linux_sll`] for parsing from a Linux Cooked Capture v1 (SLL) downwards
 //! * [`LaxSlicedPacket::from_ether_type`] for parsing a slice starting after an Ethernet II header
 //! * [`LaxSlicedPacket::from_ip`] for parsing from an IPv4 or IPv6 downwards
 //!
@@ -115,12 +117,14 @@
 //! Depending from which point downward you want to unpack a package check out the functions
 //!
 //! * [`PacketHeaders::from_ethernet_slice`] for parsing from an Ethernet II header downwards
+//! * [`PacketHeaders::from_linux_sll`] for parsing from a Linux Cooked Capture v1 (SLL) downwards
 //! * [`PacketHeaders::from_ether_type`] for parsing a slice starting after an Ethernet II header
 //! * [`PacketHeaders::from_ip_slice`] for parsing from an IPv4 or IPv6 downwards
 //!
 //! In case you want to parse cut off packets (e.g. packets returned in in ICMP message) you can use the "lax" parsing methods:
 //!
 //! * [`LaxPacketHeaders::from_ethernet`] for parsing from an Ethernet II header downwards
+//! * [`LaxPacketHeaders::from_linux_sll`] for parsing from a Linux Cooked Capture v1 (SLL) downwards
 //! * [`LaxPacketHeaders::from_ether_type`] for parsing a slice starting after an Ethernet II header
 //! * [`LaxPacketHeaders::from_ip`] for parsing from an IPv4 or IPv6 downwards
 //!
@@ -194,7 +198,7 @@
 //!
 //! The PacketBuilder struct provides a high level interface for quickly creating network packets. The PacketBuilder will automatically set fields which can be deduced from the content and compositions of the packet itself (e.g. checksums, lengths, ethertype, ip protocol number).
 //!
-//! [Example:](https://github.com/JulianSchmid/etherparse/blob/0.14.3/examples/write_udp.rs)
+//! [Example:](https://github.com/JulianSchmid/etherparse/blob/v0.21.2/etherparse/examples/write_udp.rs)
 //! ```rust
 //! use etherparse::PacketBuilder;
 //!
@@ -219,14 +223,14 @@
 //! builder.write(&mut result, &payload).unwrap();
 //! ```
 //!
-//! There is also an [example for TCP packets](https://github.com/JulianSchmid/etherparse/blob/0.14.3/examples/write_tcp.rs) available.
+//! There is also an [example for TCP packets](https://github.com/JulianSchmid/etherparse/blob/v0.21.2/etherparse/examples/write_tcp.rs) available.
 //!
 //! Check out the [PacketBuilder documentation](struct.PacketBuilder.html) for more information.
 //!
 //! ## Manually serializing each header
 //!
 //! Alternatively it is possible to manually build a packet
-//! ([example](https://github.com/JulianSchmid/etherparse/blob/0.14.3/examples/write_ipv4_udp.rs)).
+//! ([example](https://github.com/JulianSchmid/etherparse/blob/v0.21.2/etherparse/examples/write_ipv4_udp.rs)).
 //! Generally each struct representing a header has a "write" method that allows it to be
 //! serialized. These write methods sometimes automatically calculate checksums and fill them
 //! in. In case this is unwanted behavior (e.g. if you want to generate a packet with an invalid

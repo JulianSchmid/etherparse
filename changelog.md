@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+* Added `PacketHeaders::from_linux_sll` and `LaxSlicedPacket::from_linux_sll` for Linux Cooked Capture v1 packets (#203).
+* **Breaking change** — `PayloadSlice::LinuxSll` preserves the protocol identifier and bytes for SLL payloads without an EtherType. Exhaustive matches on `PayloadSlice` must handle the new variant.
+* **Breaking change** — `EtherPayloadSlice::try_from(LinuxSllPayloadSlice)` now returns `Err(())` for `LinuxSllProtocolType::LinuxNonstandardEtherType` values such as CAN. Both `LinkSlice::ether_payload()` and `LaxSlicedPacket::ether_payload()` now return `None` for these values, matching `SlicedPacket::ether_payload()`. Use `LinkSlice::sll_payload()` to access the original protocol and bytes.
+* Fixed a possible overflow on 16-bit targets when reading an SLL sender address with an oversized length.
+
+## 0.21.2
+
+* Fixed `IpDefragBuf::add` exposing uninitialized memory or bytes of a previously reassembled packet when a fragment leaves a gap in the buffer. Gaps are now filled with zeros (#154, #184).
+* Fixed `ArpPacket::read` passing uninitialized memory to the reader as `&mut [u8]` (#174, #185).
+
+## 0.21.0
+
+* **Breaking change**: `TcpOptionsIterator` and the `options_iterator()` methods on `TcpHeader`, `TcpHeaderSlice` and `TcpSlice` now yield `Result<TcpOptionSlice<'_>, TcpOptionReadError>`. Unknown options are returned with their original bytes and no longer hide subsequent options.
+  * Added `TcpOptionSlice` for zero-copy access to the kind, length, data and original bytes of each option. Use `TcpOptions::raw_iter()` to inspect all options.
+  * Use `options_iterator().elements()` to decode supported options as `TcpOptionElement`s. Both this method and `TcpOptions::elements_iter()` return the new `TcpOptionElementsIter` adapter.
+  * `TcpOptions::elements_iter()` now skips unsupported kinds. Collecting its results no longer fails with `UnknownId` when an unsupported option has a valid length.
+  * `TcpHeaderSlice` and `TcpSlice` now return options and iterators that borrow the packet for its full lifetime.
+  * The iterator checks the advertised length before decoding. Missing lengths, lengths below two and truncated options end iteration. A truncated option reports `UnexpectedEndOfSlice` even if its advertised length is invalid for its kind.
+  * `TcpOptionSlice::to_element()` checks kind-specific lengths. The `elements()` adapter can continue after such an `UnexpectedSize` error.
+  * Removed `TcpOptionReadError::UnknownId`. `TcpOptionSlice::from_slice` returns `Ok(None)` for an empty slice and `Ok(Some((option, rest)))` for a complete option, including the end marker.
+  * Debug output now includes unknown options and any options that follow them.
+* Added `tcp_option::KIND_*` constants and `tcp_option::kind_name` for registered TCP options, plus `LEN_*` constants for fixed lengths listed by IANA.
 * Added zero-copy IGMP support (IGMPv1, IGMPv2 & IGMPv3):
   * `IgmpSlice`, an enum with one zero-copy variant per message type (`MembershipQuery`, `MembershipQueryWithSources`, `MembershipReportV1`, `MembershipReportV2`, `MembershipReportV3`, `LeaveGroup` & `Unknown`), plus common accessors (`header`, `payload`, `slice`, `checksum`, `is_checksum_valid`).
   * Per-variant slice types (`MembershipQuerySlice`, `MembershipQueryWithSourcesSlice`, `MembershipReportV1Slice`, `MembershipReportV2Slice`, `MembershipReportV3Slice`, `LeaveGroupSlice` & `IgmpUnknownSlice`) with typed field accessors. Variable-length data is exposed where it exists: `MembershipReportV3Slice::group_records` and `MembershipQueryWithSourcesSlice::source_addresses` / `source_addrs_bytes` (no longer `Option`-returning).

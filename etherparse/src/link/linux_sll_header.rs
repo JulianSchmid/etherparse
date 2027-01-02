@@ -62,16 +62,9 @@ impl LinuxSllHeader {
     pub fn read<T: std::io::Read + std::io::Seek + Sized>(
         reader: &mut T,
     ) -> Result<LinuxSllHeader, err::ReadError> {
-        let buffer = {
-            let mut buffer = [0; LinuxSllHeader::LEN];
-            reader.read_exact(&mut buffer)?;
-            buffer
-        };
-
-        Ok(
-            // SAFETY: Safe as the buffer contains exactly the needed LinuxSllHeader::LEN bytes.
-            unsafe { LinuxSllHeaderSlice::from_slice_unchecked(&buffer) }.to_header(),
-        )
+        let mut buffer = [0; Self::LEN];
+        reader.read_exact(&mut buffer)?;
+        Self::from_bytes(buffer).map_err(err::ReadError::from)
     }
 
     /// Serialize the header to a given slice. Returns the unused part of the slice.
@@ -161,11 +154,11 @@ mod test {
             {
                 let (result, rest) = LinuxSllHeader::from_slice(&buffer[..]).unwrap();
                 assert_eq!(input, result);
-                assert_eq!(&buffer[16..], rest);
+                assert_eq!(&buffer[LinuxSllHeader::LEN..], rest);
             }
 
             // call with not enough data in the slice
-            for len in 0..=13 {
+            for len in 0..LinuxSllHeader::LEN {
                 assert_eq!(
                     LinuxSllHeader::from_slice(&buffer[..len]).unwrap_err(),
                     err::linux_sll::HeaderSliceError::Len(err::LenError{
@@ -210,7 +203,7 @@ mod test {
             }
 
             // unexpected eof
-            for len in 0..=13 {
+            for len in 0..LinuxSllHeader::LEN {
                 let mut cursor = Cursor::new(&buffer[0..len]);
                 assert_eq!(
                     LinuxSllHeader::read(&mut cursor)
@@ -223,6 +216,33 @@ mod test {
         }
     }
 
+    #[test]
+    fn read_invalid_packet_type() {
+        let packet_type = LinuxSllPacketType::MAX_VAL + 1;
+        let mut buffer = [0; LinuxSllHeader::LEN];
+        buffer[..2].copy_from_slice(&packet_type.to_be_bytes());
+        buffer[2..4].copy_from_slice(&ArpHardwareId::ETHERNET.0.to_be_bytes());
+
+        let err = LinuxSllHeader::read(&mut Cursor::new(buffer)).unwrap_err();
+        assert_eq!(
+            err.linux_sll(),
+            Some(&err::linux_sll::HeaderError::UnsupportedPacketTypeField { packet_type })
+        );
+    }
+
+    #[test]
+    fn read_unsupported_arp_hardware_id() {
+        let arp_hardware_type = ArpHardwareId::LOOPBACK;
+        let mut buffer = [0; LinuxSllHeader::LEN];
+        buffer[2..4].copy_from_slice(&arp_hardware_type.0.to_be_bytes());
+
+        let err = LinuxSllHeader::read(&mut Cursor::new(buffer)).unwrap_err();
+        assert_eq!(
+            err.linux_sll(),
+            Some(&err::linux_sll::HeaderError::UnsupportedArpHardwareId { arp_hardware_type })
+        );
+    }
+
     proptest! {
         #[test]
         fn write_to_slice(input in linux_sll_any()) {
@@ -232,8 +252,8 @@ mod test {
                 input.write_to_slice(&mut buffer).unwrap();
                 assert_eq!(buffer, input.to_bytes());
             }
-            // len to small
-            for len in 0..14 {
+            // buffer too short
+            for len in 0..LinuxSllHeader::LEN {
                 let mut buffer: [u8;LinuxSllHeader::LEN] = [0;LinuxSllHeader::LEN];
                 assert_eq!(
                     err::SliceWriteSpaceError {
@@ -258,9 +278,9 @@ mod test {
                 assert_eq!(&buffer[..], &input.to_bytes());
             }
 
-            // not enough memory for write (unexpected eof)
-            for len in 0..8 {
-                let mut buffer = [0u8;8];
+            // buffer too short
+            for len in 0..LinuxSllHeader::LEN {
+                let mut buffer = [0; LinuxSllHeader::LEN];
                 let mut writer = Cursor::new(&mut buffer[..len]);
                 assert!(input.write(&mut writer).is_err());
             }

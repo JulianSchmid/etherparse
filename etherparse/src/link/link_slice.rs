@@ -29,14 +29,18 @@ impl<'a> LinkSlice<'a> {
         }
     }
 
-    /// Returns the link layer ether payload (slice + ether type number).
+    /// Returns the link layer payload and its EtherType number.
+    ///
+    /// For Linux SLL, only [`LinuxSllProtocolType::EtherType`] returns `Some`.
+    /// Other protocols, including Linux-specific identifiers such as CAN,
+    /// return `None`. Use [`Self::sll_payload`] to access their protocol and bytes.
     pub fn ether_payload(&self) -> Option<EtherPayloadSlice<'a>> {
         use LinkSlice::*;
         match self {
-            Ethernet2(s) => Some(s.payload().clone()),
-            LinuxSll(s) => Some(EtherPayloadSlice::try_from(s.payload()).ok()?.clone()),
+            Ethernet2(s) => Some(s.payload()),
+            LinuxSll(s) => EtherPayloadSlice::try_from(s.payload()).ok(),
             EtherPayload(p) => Some(p.clone()),
-            LinuxSllPayload(p) => Some(EtherPayloadSlice::try_from(p.clone()).ok()?),
+            LinuxSllPayload(p) => EtherPayloadSlice::try_from(p.clone()).ok(),
         }
     }
 
@@ -171,37 +175,22 @@ mod test {
                 let mut bytes = Vec::with_capacity(LinuxSllHeader::LEN + p.len());
                 bytes.extend_from_slice(&linux_sll.to_bytes());
                 bytes.extend_from_slice(&p);
-                let slice = LinkSlice::LinuxSll(
-                    LinuxSllSlice::from_slice(&bytes).unwrap()
-                );
-                match linux_sll.protocol_type {
-                    LinuxSllProtocolType::EtherType(EtherType(v)) | LinuxSllProtocolType::LinuxNonstandardEtherType(LinuxNonstandardEtherType(v)) => { assert_eq!(
-                            slice.ether_payload().unwrap(),
-                            EtherPayloadSlice{
-                                ether_type: EtherType(v),
-                                len_source: LenSource::Slice,
-                                payload: &p,
-                            }
-                    );}
-                    _ => { assert!(slice.ether_payload().is_none());}
-                }
-            }
-            {
-                let slice = LinkSlice::LinuxSllPayload(LinuxSllPayloadSlice {
+                let expected = match linux_sll.protocol_type {
+                    LinuxSllProtocolType::EtherType(ether_type) => Some(EtherPayloadSlice {
+                        ether_type,
+                        len_source: LenSource::Slice,
+                        payload: &p,
+                    }),
+                    _ => None,
+                };
+                let slice = LinkSlice::LinuxSll(LinuxSllSlice::from_slice(&bytes).unwrap());
+                assert_eq!(slice.ether_payload(), expected);
+
+                let payload = LinkSlice::LinuxSllPayload(LinuxSllPayloadSlice {
                     protocol_type: linux_sll.protocol_type,
-                    payload: &p
+                    payload: &p,
                 });
-                match linux_sll.protocol_type {
-                    LinuxSllProtocolType::EtherType(EtherType(v)) | LinuxSllProtocolType::LinuxNonstandardEtherType(LinuxNonstandardEtherType(v)) => { assert_eq!(
-                        slice.ether_payload().unwrap(),
-                            EtherPayloadSlice{
-                                ether_type: EtherType(v),
-                                len_source: LenSource::Slice,
-                                payload: &p,
-                            }
-                    );}
-                    _ => { assert!(slice.ether_payload().is_none());}
-                }
+                assert_eq!(payload.ether_payload(), expected);
             }
         }
     }

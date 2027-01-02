@@ -4,11 +4,10 @@ use crate::*;
 
 /// Packet slice split into multiple slices containing the different headers & payload.
 ///
-/// Everything that could not be parsed is stored in a slice in the field "payload".
-///
 /// You can use
 ///
 /// * [`SlicedPacket::from_ethernet`]
+/// * [`SlicedPacket::from_linux_sll`]
 /// * [`SlicedPacket::from_ether_type`]
 /// * [`SlicedPacket::from_ip`]
 ///
@@ -46,7 +45,7 @@ use crate::*;
 /// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SlicedPacket<'a> {
-    /// Ethernet II header if present.
+    /// Ethernet II or Linux Cooked Capture v1 (SLL) header, if present.
     pub link: Option<LinkSlice<'a>>,
 
     /// Link extensions (VLAN & MAC Sec headers).
@@ -105,31 +104,26 @@ impl<'a> SlicedPacket<'a> {
     /// Separates a network packet slice into different slices containing the
     /// headers from the Linux Cooked Capture v1 (SLL) header downwards.
     ///
-    /// The result is returned as a [`SlicedPacket`] struct. This function
-    /// assumes the given data starts with a Linux Cooked Capture v1 (SLL)
-    /// header.
+    /// Parsing continues past the SLL header for EtherType payloads.
+    /// For other protocols, use [`LinkSlice::sll_payload`] to get the protocol
+    /// identifier and the bytes following the header.
     ///
     /// # Examples
     ///
     /// Basic usage:
     ///
     ///```
-    /// # use etherparse::{SlicedPacket, PacketBuilder, LinuxSllPacketType};
-    /// # let builder = PacketBuilder::
-    /// #    linux_sll(LinuxSllPacketType::OTHERHOST, //packet type
-    /// #              6, //sender address valid length
-    /// #              [1,2,3,4,5,6,0,0]) //sender address with padding
-    /// #   .ipv4([192,168,1,1], //source ip
-    /// #         [192,168,1,2], //destination ip
-    /// #         20)            //time to life
-    /// #   .udp(21,    //source port
-    /// #        1234); //destination port
-    /// #    //payload of the udp packet
-    /// #    let payload = [1,2,3,4,5,6,7,8];
-    /// #    //get some memory to store the serialized data
-    /// #    let mut packet = Vec::<u8>::with_capacity(
-    /// #                            builder.size(payload.len()));
-    /// #    builder.write(&mut packet, &payload).unwrap();
+    /// # use etherparse::{LinuxSllPacketType, PacketBuilder};
+    /// # let builder = PacketBuilder::linux_sll(
+    /// #     LinuxSllPacketType::OTHERHOST, 6, [1, 2, 3, 4, 5, 6, 0, 0],
+    /// # )
+    /// # .ipv4([192, 168, 1, 1], [192, 168, 1, 2], 20)
+    /// # .udp(21, 1234);
+    /// # let payload = [1, 2, 3, 4, 5, 6, 7, 8];
+    /// # let mut packet = vec![0; builder.size(payload.len())];
+    /// # builder.write_to_slice(&mut packet, &payload).unwrap();
+    /// use etherparse::SlicedPacket;
+    ///
     /// match SlicedPacket::from_linux_sll(&packet) {
     ///     Err(value) => println!("Err {:?}", value),
     ///     Ok(value) => {
@@ -254,15 +248,8 @@ impl<'a> SlicedPacket<'a> {
         SlicedPacketCursor::new().slice_ip(data)
     }
 
-    /// If the slice in the `payload` field contains an ethernet payload
-    /// this method returns the ether type number describing the payload type.
-    ///
-    /// The ether type number can come from an ethernet II header or a
-    /// VLAN header depending on which headers are present.
-    ///
-    /// In case that `ip` and/or `transport` fields are the filled None
-    /// is returned, as the payload contents then are defined by a
-    /// lower layer protocol described in these fields.
+    /// Returns the EtherType of the remaining payload if parsing stopped
+    /// at the link layer and the payload is identified by an EtherType.
     pub fn payload_ether_type(&self) -> Option<EtherType> {
         if self.net.is_some() || self.transport.is_some() {
             None
@@ -272,30 +259,14 @@ impl<'a> SlicedPacket<'a> {
                 Vlan(single_vlan_slice) => Some(single_vlan_slice.ether_type()),
                 Macsec(macsec_slice) => macsec_slice.next_ether_type(),
             }
-        } else if let Some(link) = &self.link {
-            use LinkSlice::*;
-            match link {
-                Ethernet2(eth) => Some(eth.ether_type()),
-                LinkSlice::LinuxSll(e) => match e.protocol_type() {
-                    LinuxSllProtocolType::EtherType(EtherType(v)) => Some(EtherType(v)),
-                    _ => None,
-                },
-                EtherPayload(e) => Some(e.ether_type),
-                LinkSlice::LinuxSllPayload(e) => match e.protocol_type {
-                    LinuxSllProtocolType::EtherType(EtherType(v)) => Some(EtherType(v)),
-                    _ => None,
-                },
-            }
         } else {
-            None
+            self.link.as_ref()?.ether_payload().map(|p| p.ether_type)
         }
     }
 
-    /// Returns the last ether payload of the packet (if one is present).
-    ///
-    /// If VLAN header is present the payload after the most inner VLAN
-    /// header is returned and if there is no VLAN header is present in the
-    /// link field is returned.
+    /// Returns the EtherType payload after the innermost link extension, or
+    /// the link header if there are no extensions. For SLL, only
+    /// [`LinuxSllProtocolType::EtherType`] identifies an EtherType payload.
     pub fn ether_payload(&self) -> Option<EtherPayloadSlice<'a>> {
         if let Some(last_ext) = self.link_exts.last() {
             let mut len_source = LenSource::Slice;
@@ -324,25 +295,8 @@ impl<'a> SlicedPacket<'a> {
                     }
                 }
             }
-        } else if let Some(link) = self.link.as_ref() {
-            match link {
-                LinkSlice::Ethernet2(e) => Some(e.payload()),
-                LinkSlice::LinuxSll(e) => match e.protocol_type() {
-                    LinuxSllProtocolType::EtherType(_) => {
-                        Some(EtherPayloadSlice::try_from(e.payload()).ok()?)
-                    }
-                    _ => None,
-                },
-                LinkSlice::EtherPayload(e) => Some(e.clone()),
-                LinkSlice::LinuxSllPayload(e) => match e.protocol_type {
-                    LinuxSllProtocolType::EtherType(_) => {
-                        Some(EtherPayloadSlice::try_from(e.clone()).ok()?)
-                    }
-                    _ => None,
-                },
-            }
         } else {
-            None
+            self.link.as_ref()?.ether_payload()
         }
     }
 
@@ -1263,38 +1217,23 @@ mod test {
                 }
             }
         }
+    }
 
-        // linux_sll
-        {
-            let linux_sll = LinuxSllHeader {
-                packet_type: LinuxSllPacketType::HOST,
-                arp_hrd_type: ArpHardwareId::ETHERNET,
-                sender_address_valid_length: 6,
-                sender_address: [1, 2, 3, 4, 5, 6, 0, 0],
-                protocol_type: LinuxSllProtocolType::EtherType(EtherType::WAKE_ON_LAN),
+    #[test]
+    fn from_linux_sll() {
+        let test = TestPacket::linux_sll();
+        from_x_slice_link_exts_variants(&test);
+
+        let data = test.to_vec(&[]);
+        for len in 0..LinuxSllHeader::LEN {
+            let err = LenError {
+                required_len: LinuxSllHeader::LEN,
+                len,
+                len_source: LenSource::Slice,
+                layer: Layer::LinuxSllHeader,
+                layer_start_offset: 0,
             };
-            let test = TestPacket {
-                link: Some(LinkHeader::LinuxSll(linux_sll.clone())),
-                link_exts: ArrayVec::new_const(),
-                net: None,
-                transport: None,
-            };
-
-            // eth len error
-            {
-                let data = test.to_vec(&[]);
-                for len in 0..data.len() {
-                    let err = LenError {
-                        required_len: linux_sll.header_len(),
-                        len,
-                        len_source: LenSource::Slice,
-                        layer: Layer::LinuxSllHeader,
-                        layer_start_offset: 0,
-                    };
-
-                    from_slice_assert_err(&test, &data[..len], SliceError::Len(err.clone()));
-                }
-            }
+            from_slice_assert_err(&test, &data[..len], SliceError::Len(err));
         }
     }
 
@@ -2130,12 +2069,21 @@ mod test {
                     }
                     Some(S::Udp(s)) => {
                         assert_eq!(&test.transport, &Some(H::Udp(s.to_header())));
+                        assert_eq!(s.payload(), expected_payload);
                     }
                     Some(S::Tcp(s)) => {
                         assert_eq!(&test.transport, &Some(H::Tcp(s.to_header())));
+                        assert_eq!(s.payload(), expected_payload);
                     }
                     None => {
                         assert_eq!(&test.transport, &None);
+                        if let Some(ip) = result.ip_payload() {
+                            assert_eq!(ip.payload, expected_payload);
+                        } else if test.net.is_none() {
+                            if let Some(ether) = result.ether_payload() {
+                                assert_eq!(ether.payload, expected_payload);
+                            }
+                        }
                     }
                 }
             }
@@ -2154,9 +2102,12 @@ mod test {
         // write data
         let data = test.to_vec(&payload);
 
-        // from_ethernet
-        if test.link.is_some() {
-            let result = SlicedPacket::from_ethernet(&data).unwrap();
+        if let Some(link) = &test.link {
+            let result = match link {
+                LinkHeader::Ethernet2(_) => SlicedPacket::from_ethernet(&data),
+                LinkHeader::LinuxSll(_) => SlicedPacket::from_linux_sll(&data),
+            }
+            .unwrap();
             assert_test_result(&test, &payload, &result);
         }
         // from_ether_type (vlan at start)

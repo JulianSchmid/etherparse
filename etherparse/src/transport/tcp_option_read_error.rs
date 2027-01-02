@@ -1,20 +1,17 @@
-/// Errors that can occour while reading the options of a TCP header.
+/// Errors that can occur while reading the options of a TCP header.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TcpOptionReadError {
-    /// Returned if an option id was read, but there was not enough memory in the options left to completely read it.
+    /// The kind was read, but the length octet or part of the option is missing.
     UnexpectedEndOfSlice {
         option_id: u8,
         expected_len: u8,
         actual_len: usize,
     },
 
-    /// Returned if the option as an unexpected size argument (e.g. != 4 for maximum segment size).
+    /// A length below two ends iteration. If the length fits in the input
+    /// but is wrong for the option kind (e.g. three for maximum segment size),
+    /// [`crate::TcpOptionElementsIter`] can continue with the next option.
     UnexpectedSize { option_id: u8, size: u8 },
-
-    /// Returned if an unknown tcp header option is encountered.
-    ///
-    /// The first element is the identifier and the slice contains the rest of data left in the options.
-    UnknownId(u8),
 }
 
 impl core::error::Error for TcpOptionReadError {
@@ -36,9 +33,6 @@ impl core::fmt::Display for TcpOptionReadError {
             }
             UnexpectedSize { option_id, size } => {
                 write!(f, "TcpOptionReadError: Length value of the option of kind {option_id} had unexpected value {size}.")
-            }
-            UnknownId(id) => {
-                write!(f, "TcpOptionReadError: Unknown tcp option kind value {id}.")
             }
         }
     }
@@ -90,7 +84,6 @@ mod test {
 
             assert!(UnexpectedEndOfSlice{ option_id: arg_u8_0, expected_len: arg_u8_1, actual_len: arg_usize}.source().is_none());
             assert!(UnexpectedSize{ option_id: arg_u8_0, size: arg_u8_1 }.source().is_none());
-            assert!(UnknownId(arg_u8_0).source().is_none());
         }
     }
 
@@ -110,10 +103,6 @@ mod test {
             assert_eq!(
                 &format!("TcpOptionReadError: Length value of the option of kind {} had unexpected value {}.", arg_u8_0, arg_u8_1),
                 &format!("{}", UnexpectedSize{ option_id: arg_u8_0, size: arg_u8_1 })
-            );
-            assert_eq!(
-                &format!("TcpOptionReadError: Unknown tcp option kind value {}.", arg_u8_0),
-                &format!("{}", UnknownId(arg_u8_0))
             );
         }
     }

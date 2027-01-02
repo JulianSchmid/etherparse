@@ -1,19 +1,11 @@
-/// Represents an non standard ethertype. These are defined in the Linux
-/// kernel with ids under 1500 so they don't clash with the standard ones.
-///
-/// You can convert any valid `u16` value to an `LinuxNonstandardEtherType` and
-/// the other way around.
+/// A Linux-specific protocol identifier below 1500, such as CAN.
 ///
 /// ```
 /// use etherparse::LinuxNonstandardEtherType;
 ///
-/// // Convert to LinuxNonstandardEtherType using the from & into trait
-/// let link_type: LinuxNonstandardEtherType = 0x0001.try_into().unwrap();
-/// assert_eq!(LinuxNonstandardEtherType::N802_3, link_type);
-///
-/// // convert to u16 using the from & into trait
-/// let num: u16 = LinuxNonstandardEtherType::N802_3.try_into().unwrap();
-/// assert_eq!(0x0001, num);
+/// let protocol = LinuxNonstandardEtherType::try_from(0x000C).unwrap();
+/// assert_eq!(protocol, LinuxNonstandardEtherType::CAN);
+/// assert_eq!(u16::from(protocol), 0x000C);
 /// ```
 #[derive(Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord)]
 pub struct LinuxNonstandardEtherType(pub(crate) u16);
@@ -228,6 +220,22 @@ mod test {
     }
 
     #[test]
+    fn reject_unassigned_values() {
+        for range in [
+            0..=0,
+            0x000A..=0x000B,
+            0x000F..=0x000F,
+            0x0012..=0x0014,
+            0x001D..=0x00F4,
+            0x00FB..=u16::MAX,
+        ] {
+            for value in range {
+                assert_eq!(LinuxNonstandardEtherType::try_from(value), Err(()));
+            }
+        }
+    }
+
+    #[test]
     fn try_from_u16() {
         assert_eq!(
             LinuxNonstandardEtherType::try_from(0x0001),
@@ -265,7 +273,6 @@ mod test {
             LinuxNonstandardEtherType::try_from(0x0009),
             Ok(LinuxNonstandardEtherType::LOCALTALK)
         );
-        /* 0x00A..=0x00B */
         assert_eq!(
             LinuxNonstandardEtherType::try_from(0x000C),
             Ok(LinuxNonstandardEtherType::CAN)
@@ -286,7 +293,6 @@ mod test {
             LinuxNonstandardEtherType::try_from(0x0011),
             Ok(LinuxNonstandardEtherType::TR_802_2)
         );
-        /* 0x0012..=0x0014 */
         assert_eq!(
             LinuxNonstandardEtherType::try_from(0x0015),
             Ok(LinuxNonstandardEtherType::MOBITEX)
@@ -319,7 +325,6 @@ mod test {
             LinuxNonstandardEtherType::try_from(0x001C),
             Ok(LinuxNonstandardEtherType::TRAILER)
         );
-        /* 0x001D..=0x00F4 */
         assert_eq!(
             LinuxNonstandardEtherType::try_from(0x00F5),
             Ok(LinuxNonstandardEtherType::PHONET)
@@ -344,7 +349,6 @@ mod test {
             LinuxNonstandardEtherType::try_from(0x00FA),
             Ok(LinuxNonstandardEtherType::MCTP)
         );
-        /* 0x00FB..=u16::MAX */
     }
 
     #[test]

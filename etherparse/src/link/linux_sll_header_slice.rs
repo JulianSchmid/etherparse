@@ -1,14 +1,14 @@
 use crate::*;
 use core::{cmp::min, slice::from_raw_parts};
 
-///A slice containing an Linux Cooked Capture (SLL) header of a network package.
+/// A slice containing a Linux Cooked Capture v1 (SLL) header.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LinuxSllHeaderSlice<'a> {
     slice: &'a [u8],
 }
 
 impl<'a> LinuxSllHeaderSlice<'a> {
-    /// Creates a SLL header slice from an other slice.
+    /// Reads an SLL header from the start of a slice.
     pub fn from_slice(
         slice: &'a [u8],
     ) -> Result<LinuxSllHeaderSlice<'a>, err::linux_sll::HeaderSliceError> {
@@ -59,24 +59,6 @@ impl<'a> LinuxSllHeaderSlice<'a> {
         })
     }
 
-    /// Converts the given slice into a SLL header slice WITHOUT any checks to
-    /// ensure that the data present is an sll header or that the slice length
-    /// is matching the header length.
-    ///
-    /// If you are not sure what this means, use [`LinuxSllHeaderSlice::from_slice`]
-    /// instead.
-    ///
-    /// # Safety
-    ///
-    /// The caller must ensured that the given slice has the length of
-    /// [`LinuxSllHeader::LEN`] and the fields are valid
-    #[inline]
-    #[cfg(feature = "std")]
-    pub(crate) unsafe fn from_slice_unchecked(slice: &[u8]) -> LinuxSllHeaderSlice<'_> {
-        debug_assert!(slice.len() == LinuxSllHeader::LEN);
-        LinuxSllHeaderSlice { slice }
-    }
-
     /// Returns the slice containing the SLL header
     #[inline]
     pub fn slice(&self) -> &'a [u8] {
@@ -107,7 +89,7 @@ impl<'a> LinuxSllHeaderSlice<'a> {
         ArpHardwareId::from(arp_hardware_type_raw)
     }
 
-    /// Read the link layer address length field.
+    /// Returns the advertised sender address length, which can exceed eight bytes.
     #[inline]
     pub fn sender_address_valid_length(&self) -> u16 {
         // SAFETY:
@@ -116,8 +98,7 @@ impl<'a> LinuxSllHeaderSlice<'a> {
         unsafe { get_unchecked_be_u16(self.slice.as_ptr().add(4)) }
     }
 
-    /// Read the link layer address field. Only the first
-    /// `LinuxSllHeaderSlice::link_layer_address_length` bytes are meaningful
+    /// Returns all eight bytes of the sender address field, including padding.
     #[inline]
     pub fn sender_address_full(&self) -> [u8; 8] {
         // SAFETY:
@@ -126,11 +107,12 @@ impl<'a> LinuxSllHeaderSlice<'a> {
         unsafe { get_unchecked_8_byte_array(self.slice.as_ptr().add(6)) }
     }
 
-    /// Get the meaningful bytes of the slice of the link layer address
+    /// Returns the sender address, truncated to the eight bytes available in the header.
     #[inline]
     pub fn sender_address(&self) -> &'a [u8] {
-        let length = self.sender_address_valid_length() as usize;
-        &self.slice[6..min(6 + length, 6 + 8)]
+        // Clamp before adding the offset so the sum fits even on 16-bit targets.
+        let length = min(usize::from(self.sender_address_valid_length()), 8);
+        &self.slice[6..6 + length]
     }
 
     /// Read the protocol type field
@@ -169,6 +151,27 @@ mod test {
     use alloc::{format, vec::Vec};
     use proptest::prelude::*;
 
+    #[test]
+    fn sender_address_lengths() {
+        let address = [1, 2, 3, 4, 5, 6, 7, 8];
+        for (advertised, available) in [(0, 0), (7, 7), (8, 8), (9, 8), (u16::MAX, 8)] {
+            let bytes = LinuxSllHeader {
+                packet_type: LinuxSllPacketType::HOST,
+                arp_hrd_type: ArpHardwareId::ETHERNET,
+                sender_address_valid_length: advertised,
+                sender_address: address,
+                protocol_type: LinuxSllProtocolType::EtherType(EtherType::IPV4),
+            }
+            .to_bytes();
+            let header = LinuxSllHeaderSlice::from_slice(&bytes).unwrap();
+            let packet = LinuxSllSlice::from_slice(&bytes).unwrap();
+            assert_eq!(header.sender_address_valid_length(), advertised);
+            assert_eq!(packet.sender_address_valid_length(), advertised);
+            assert_eq!(header.sender_address(), &address[..available]);
+            assert_eq!(packet.sender_address(), &address[..available]);
+        }
+    }
+
     proptest! {
         #[test]
         fn from_slice(
@@ -183,6 +186,7 @@ mod test {
                     ArpHardwareId::IEEE80211_RADIOTAP,
                     ArpHardwareId::FRAD,
                     ArpHardwareId::ETHERNET,
+                    ArpHardwareId::PPP,
                 ].iter().any(|&x| *v == x.0)
             )
         ) {
@@ -201,7 +205,7 @@ mod test {
             }
 
             // call with not enough data in the slice
-            for len in 0..=13 {
+            for len in 0..LinuxSllHeader::LEN {
                 assert_eq!(
                     LinuxSllHeaderSlice::from_slice(&buffer[..len]),
                     Err(err::linux_sll::HeaderSliceError::Len(err::LenError{

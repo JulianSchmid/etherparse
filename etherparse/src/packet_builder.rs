@@ -106,7 +106,8 @@ fn final_write_to_slice<B>(
 ///     * [`PacketBuilderStep<Ethernet2Header>::ip`]
 ///     * [`PacketBuilderStep<Ethernet2Header>::ipv4`]
 ///     * [`PacketBuilderStep<Ethernet2Header>::ipv6`]
-/// * Options after a Linux Cooked Capture v1 (SLL) was added:
+/// * Options after a Linux Cooked Capture v1 (SLL) header was added:
+///     * [`PacketBuilderStep<LinuxSllHeader>::arp`]
 ///     * [`PacketBuilderStep<LinuxSllHeader>::ip`]
 ///     * [`PacketBuilderStep<LinuxSllHeader>::ipv4`]
 ///     * [`PacketBuilderStep<LinuxSllHeader>::ipv6`]
@@ -197,7 +198,7 @@ impl PacketBuilder {
         }
     }
 
-    /// Start an packet with an Linux Cooked Capture (v1) header.
+    /// Start a packet with a Linux Cooked Capture v1 (SLL) header.
     ///
     /// # Example
     ///
@@ -219,12 +220,8 @@ impl PacketBuilder {
     /// //payload of the udp packet
     /// let payload = [1,2,3,4,5,6,7,8];
     ///
-    /// //get some memory to store the result
-    /// let mut result = Vec::<u8>::with_capacity(
-    ///                     builder.size(payload.len()));
-    ///
-    /// //serialize
-    /// builder.write(&mut result, &payload).unwrap();
+    /// let mut result = vec![0; builder.size(payload.len())];
+    /// builder.write_to_slice(&mut result, &payload).unwrap();
     /// ```
     pub fn linux_sll(
         packet_type: LinuxSllPacketType,
@@ -838,7 +835,7 @@ impl PacketBuilderStep<LinuxSllHeader> {
     /// Basic usage:
     ///
     /// ```
-    /// # use etherparse::{PacketBuilder, LinuxSllPacketType, ArpHardwareId, LinuxSllProtocolType, EtherType};
+    /// # use etherparse::{PacketBuilder, LinuxSllPacketType};
     /// #
     /// let builder = PacketBuilder::
     ///     linux_sll(LinuxSllPacketType::OTHERHOST, //packet type
@@ -857,12 +854,8 @@ impl PacketBuilderStep<LinuxSllHeader> {
     /// //payload of the udp packet
     /// let payload = [1,2,3,4,5,6,7,8];
     ///
-    /// //get some memory to store the result
-    /// let mut result = Vec::<u8>::with_capacity(
-    ///                     builder.size(payload.len()));
-    ///
-    /// //serialize
-    /// builder.write(&mut result, &payload).unwrap();
+    /// let mut result = vec![0; builder.size(payload.len())];
+    /// builder.write_to_slice(&mut result, &payload).unwrap();
     /// ```
     pub fn ipv6(
         self,
@@ -885,7 +878,7 @@ impl PacketBuilderStep<LinuxSllHeader> {
     /// Basic usage:
     ///
     /// ```
-    /// # use etherparse::{PacketBuilder, LinuxSllPacketType, ArpHardwareId, LinuxSllProtocolType, EtherType};
+    /// # use etherparse::{PacketBuilder, LinuxSllPacketType};
     /// #
     /// let builder = PacketBuilder::
     ///     linux_sll(LinuxSllPacketType::OTHERHOST, //packet type
@@ -900,12 +893,8 @@ impl PacketBuilderStep<LinuxSllHeader> {
     /// //payload of the udp packet
     /// let payload = [1,2,3,4,5,6,7,8];
     ///
-    /// //get some memory to store the result
-    /// let mut result = Vec::<u8>::with_capacity(
-    ///                     builder.size(payload.len()));
-    ///
-    /// //serialize
-    /// builder.write(&mut result, &payload).unwrap();
+    /// let mut result = vec![0; builder.size(payload.len())];
+    /// builder.write_to_slice(&mut result, &payload).unwrap();
     /// ```
     pub fn ipv4(
         self,
@@ -944,11 +933,8 @@ impl PacketBuilderStep<LinuxSllHeader> {
     ///         &[17,18,19,20]        // target_protocol_addr
     ///     ).unwrap());
     ///
-    /// // get some memory to store the result
-    /// let mut result = Vec::<u8>::with_capacity(builder.size());
-    ///
-    /// // serialize
-    /// builder.write(&mut result).unwrap();
+    /// let mut result = vec![0; builder.size()];
+    /// builder.write_to_slice(&mut result).unwrap();
     /// ```
     pub fn arp(mut self, arp_packet: ArpPacket) -> PacketBuilderStep<ArpPacket> {
         self.state.net_header = Some(NetHeaders::Arp(arp_packet));
@@ -3910,6 +3896,7 @@ mod test {
             .tcp()
             .unwrap()
             .options_iterator()
+            .elements()
             .collect();
         assert_eq!(&[Ok(MaximumSegmentSize(1234)), Ok(Noop)], &dec_options[..]);
     }

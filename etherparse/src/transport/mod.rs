@@ -55,11 +55,17 @@ pub use tcp_header_slice::*;
 mod tcp_option_element;
 pub use tcp_option_element::*;
 
+mod tcp_option_elements_iter;
+pub use tcp_option_elements_iter::*;
+
 mod tcp_option_impl;
 pub use tcp_option_impl::*;
 
 mod tcp_option_read_error;
 pub use tcp_option_read_error::*;
+
+mod tcp_option_slice;
+pub use tcp_option_slice::*;
 
 mod tcp_option_write_error;
 pub use tcp_option_write_error::*;
