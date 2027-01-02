@@ -1,6 +1,6 @@
 use crate::{
-    tcp_option, TcpHeader, TcpOptionElement, TcpOptionWriteError, TcpOptionsIterator,
-    TcpOptionsRawIterator,
+    tcp_option, TcpHeader, TcpOptionElement, TcpOptionElementsIter, TcpOptionWriteError,
+    TcpOptionsIterator,
 };
 
 /// Options present in a TCP header.
@@ -28,8 +28,8 @@ use crate::{
 /// );
 /// ```
 ///
-/// It also possible to iterate over the decoded [`TcpOptionElement`]s
-/// by calling [`TcpOptions::elements_iter`]:
+/// [`TcpOptions::elements_iter`] decodes supported [`TcpOptionElement`]s
+/// and skips unknown kinds. Use [`TcpOptions::raw_iter`] to include them.
 ///
 /// ```
 /// use etherparse::{
@@ -439,8 +439,8 @@ impl TcpOptions {
         unsafe { core::slice::from_raw_parts_mut(self.buf.as_mut_ptr(), self.len()) }
     }
 
-    /// Returns an iterator that allows to iterate through the
-    /// decoded option elements.
+    /// Decodes supported TCP options, skipping unknown kinds.
+    /// Equivalent to calling [`self.raw_iter().elements()`](TcpOptionsIterator::elements).
     ///
     /// # Example
     ///
@@ -459,10 +459,8 @@ impl TcpOptions {
     /// assert_eq!(v, vec![Ok(WindowScale(123)), Ok(Noop), Ok(Noop)]);
     /// ```
     #[inline]
-    pub fn elements_iter(&self) -> TcpOptionsIterator<'_> {
-        TcpOptionsIterator {
-            options: self.as_slice(),
-        }
+    pub fn elements_iter(&self) -> TcpOptionElementsIter<'_> {
+        self.raw_iter().elements()
     }
 
     /// Returns an iterator over all options (including kinds that
@@ -492,8 +490,8 @@ impl TcpOptions {
     /// );
     /// ```
     #[inline]
-    pub fn raw_iter(&self) -> TcpOptionsRawIterator<'_> {
-        TcpOptionsRawIterator::from_slice(self.as_slice())
+    pub fn raw_iter(&self) -> TcpOptionsIterator<'_> {
+        TcpOptionsIterator::from_slice(self.as_slice())
     }
 }
 
@@ -534,7 +532,7 @@ impl<'a> TryFrom<&'a [TcpOptionElement]> for TcpOptions {
 
 impl core::fmt::Debug for TcpOptions {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        self.elements_iter().fmt(f)
+        self.raw_iter().fmt(f)
     }
 }
 
@@ -635,9 +633,9 @@ impl From<[u8; 40]> for TcpOptions {
 mod test {
     use super::*;
     use crate::test_gens::tcp_options_any;
+    use alloc::{format, vec::Vec};
     use core::ops::Deref;
     use proptest::prelude::*;
-    use std::format;
 
     #[test]
     fn new() {
@@ -726,18 +724,17 @@ mod test {
         let options = TcpOptions::from([1, 2, 3, 4]);
         assert_eq!(
             options.raw_iter(),
-            TcpOptionsRawIterator::from_slice(&[1, 2, 3, 4][..])
+            TcpOptionsIterator::from_slice(&[1, 2, 3, 4][..])
         );
     }
 
     #[test]
-    fn options_iterator() {
-        let options = TcpOptions::from([1, 2, 3, 4]);
+    fn elements_iter() {
+        let options = TcpOptions::from([34, 2, 2, 4, 5, 180, 0, 0]);
+        assert_eq!(options.elements_iter(), options.raw_iter().elements());
         assert_eq!(
-            options.elements_iter(),
-            TcpOptionsIterator {
-                options: &[1, 2, 3, 4][..]
-            }
+            options.elements_iter().collect::<Vec<_>>(),
+            [Ok(TcpOptionElement::MaximumSegmentSize(1460))]
         );
     }
 
@@ -775,7 +772,7 @@ mod test {
         let data = [KIND_NOOP, KIND_NOOP, KIND_NOOP, KIND_NOOP];
         let options = TcpOptions::from(data.clone());
         assert_eq!(
-            format!("{:?}", TcpOptionsIterator { options: &data[..] }),
+            format!("{:?}", TcpOptionsIterator::from_slice(&data)),
             format!("{:?}", options)
         );
     }

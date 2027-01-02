@@ -2,10 +2,16 @@
 
 ## Unreleased
 
-* Added support for unknown TCP options:
-  * `TcpOptionSlice`, a zero-copy view of a single TCP option of any kind (`kind`, `len`, `data`, `slice`, `kind_name`, `to_element`) with a generic `Display` implementation (e.g. `kind=34 (TCP Fast Open Cookie) len=6 data=0x01020304`).
-  * `TcpOptionsRawIterator`, which iterates over all TCP options and skips unknown kinds via their length octet instead of stopping, accessible via `TcpOptions::raw_iter`, `TcpHeader::options_raw_iterator`, `TcpHeaderSlice::options_raw_iterator` & `TcpSlice::options_raw_iterator`.
-  * `tcp_option::KIND_*` & `tcp_option::LEN_*` constants for all option kinds in the IANA registry and `tcp_option::kind_name`, which returns the IANA registered meaning of a kind.
+* **Breaking change**: `TcpOptionsIterator` and the `options_iterator()` methods on `TcpHeader`, `TcpHeaderSlice` and `TcpSlice` now yield `Result<TcpOptionSlice<'_>, TcpOptionReadError>`. Unknown options are returned with their original bytes and no longer hide subsequent options.
+  * Added `TcpOptionSlice` for zero-copy access to the kind, length, data and original bytes of each option. Use `TcpOptions::raw_iter()` to inspect all options.
+  * Use `options_iterator().elements()` to decode supported options as `TcpOptionElement`s. Both this method and `TcpOptions::elements_iter()` return the new `TcpOptionElementsIter` adapter.
+  * `TcpOptions::elements_iter()` now skips unsupported kinds. Collecting its results no longer fails with `UnknownId` when an unsupported option has a valid length.
+  * `TcpHeaderSlice` and `TcpSlice` now return options and iterators that borrow the packet for its full lifetime.
+  * The iterator checks the advertised length before decoding. Missing lengths, lengths below two and truncated options end iteration. A truncated option reports `UnexpectedEndOfSlice` even if its advertised length is invalid for its kind.
+  * `TcpOptionSlice::to_element()` checks kind-specific lengths. The `elements()` adapter can continue after such an `UnexpectedSize` error.
+  * Removed `TcpOptionReadError::UnknownId`. `TcpOptionSlice::from_slice` returns `Ok(None)` for an empty slice and `Ok(Some((option, rest)))` for a complete option, including the end marker.
+  * Debug output now includes unknown options and any options that follow them.
+* Added `tcp_option::KIND_*` constants and `tcp_option::kind_name` for registered TCP options, plus `LEN_*` constants for fixed lengths listed by IANA.
 * Added zero-copy IGMP support (IGMPv1, IGMPv2 & IGMPv3):
   * `IgmpSlice`, an enum with one zero-copy variant per message type (`MembershipQuery`, `MembershipQueryWithSources`, `MembershipReportV1`, `MembershipReportV2`, `MembershipReportV3`, `LeaveGroup` & `Unknown`), plus common accessors (`header`, `payload`, `slice`, `checksum`, `is_checksum_valid`).
   * Per-variant slice types (`MembershipQuerySlice`, `MembershipQueryWithSourcesSlice`, `MembershipReportV1Slice`, `MembershipReportV2Slice`, `MembershipReportV3Slice`, `LeaveGroupSlice` & `IgmpUnknownSlice`) with typed field accessors. Variable-length data is exposed where it exists: `MembershipReportV3Slice::group_records` and `MembershipQueryWithSourcesSlice::source_addresses` / `source_addrs_bytes` (no longer `Option`-returning).

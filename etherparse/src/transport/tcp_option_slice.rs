@@ -13,7 +13,9 @@ pub struct TcpOptionSlice<'a> {
 
 impl<'a> TcpOptionSlice<'a> {
     /// Reads the first option in `slice` and returns it together with the
-    /// remaining unprocessed bytes.
+    /// remaining unprocessed bytes. Returns `Ok(None)` only for an empty slice.
+    /// Unlike [`TcpOptionsIterator`], this method returns the end of option
+    /// list marker and leaves any trailing bytes in the remainder.
     ///
     /// `End of Option List` & `No-Operation` options are one byte long, all
     /// other kinds (including unknown ones) are expected to be followed by
@@ -23,10 +25,12 @@ impl<'a> TcpOptionSlice<'a> {
     /// ```
     /// use etherparse::{tcp_option, TcpOptionSlice};
     ///
+    /// assert_eq!(Ok(None), TcpOptionSlice::from_slice(&[]));
+    ///
     /// let (option, rest) = TcpOptionSlice::from_slice(&[
     ///     tcp_option::KIND_FAST_OPEN_COOKIE, 6, 1, 2, 3, 4,
     ///     tcp_option::KIND_NOOP,
-    /// ]).unwrap();
+    /// ]).unwrap().unwrap();
     /// assert_eq!(tcp_option::KIND_FAST_OPEN_COOKIE, option.kind());
     /// assert_eq!(6, option.len());
     /// assert_eq!(&[1, 2, 3, 4], option.data());
@@ -34,16 +38,12 @@ impl<'a> TcpOptionSlice<'a> {
     /// ```
     pub fn from_slice(
         slice: &'a [u8],
-    ) -> Result<(TcpOptionSlice<'a>, &'a [u8]), TcpOptionReadError> {
+    ) -> Result<Option<(TcpOptionSlice<'a>, &'a [u8])>, TcpOptionReadError> {
         use tcp_option::*;
         use TcpOptionReadError::*;
 
         let Some(&kind) = slice.first() else {
-            return Err(UnexpectedEndOfSlice {
-                option_id: KIND_END,
-                expected_len: 1,
-                actual_len: 0,
-            });
+            return Ok(None);
         };
         let len = match kind {
             KIND_END | KIND_NOOP => 1,
@@ -61,18 +61,18 @@ impl<'a> TcpOptionSlice<'a> {
                         size: len,
                     });
                 }
-                if slice.len() < usize::from(len) {
-                    return Err(UnexpectedEndOfSlice {
-                        option_id: kind,
-                        expected_len: len,
-                        actual_len: slice.len(),
-                    });
-                }
-                usize::from(len)
+                len
             }
         };
-        let (option, rest) = slice.split_at(len);
-        Ok((TcpOptionSlice { slice: option }, rest))
+        let (option, rest) =
+            slice
+                .split_at_checked(usize::from(len))
+                .ok_or(UnexpectedEndOfSlice {
+                    option_id: kind,
+                    expected_len: len,
+                    actual_len: slice.len(),
+                })?;
+        Ok(Some((TcpOptionSlice { slice: option }, rest)))
     }
 
     /// Kind of the option (see [`tcp_option`] for known values).
@@ -85,7 +85,13 @@ impl<'a> TcpOptionSlice<'a> {
     /// Total length of the option in bytes, including the kind & length octets.
     #[allow(clippy::len_without_is_empty)]
     #[inline]
-    pub fn len(&self) -> u8 {
+    pub fn len(&self) -> usize {
+        self.slice.len()
+    }
+
+    /// Total length of the option in bytes as an unsigned 8 bit integer.
+    #[inline]
+    pub fn len_u8(&self) -> u8 {
         // from_slice guarantees the length fits in a u8
         self.slice.len() as u8
     }
@@ -118,37 +124,71 @@ impl<'a> TcpOptionSlice<'a> {
     /// ```
     /// use etherparse::{tcp_option, TcpOptionElement, TcpOptionSlice};
     ///
-    /// let (mss, _) = TcpOptionSlice::from_slice(&[tcp_option::KIND_MAXIMUM_SEGMENT_SIZE, 4, 0x05, 0xb4]).unwrap();
+    /// let bytes = [tcp_option::KIND_MAXIMUM_SEGMENT_SIZE, 4, 0x05, 0xb4];
+    /// let (mss, _) = TcpOptionSlice::from_slice(&bytes).unwrap().unwrap();
     /// assert_eq!(Ok(Some(TcpOptionElement::MaximumSegmentSize(1460))), mss.to_element());
     ///
-    /// let (mptcp, _) = TcpOptionSlice::from_slice(&[tcp_option::KIND_MULTIPATH, 4, 0, 0]).unwrap();
+    /// let bytes = [tcp_option::KIND_MULTIPATH, 4, 0, 0];
+    /// let (mptcp, _) = TcpOptionSlice::from_slice(&bytes).unwrap().unwrap();
     /// assert_eq!(Ok(None), mptcp.to_element());
     /// ```
     pub fn to_element(&self) -> Result<Option<TcpOptionElement>, TcpOptionReadError> {
         use tcp_option::*;
-        let expected_len = match self.kind() {
-            KIND_MAXIMUM_SEGMENT_SIZE => Some(LEN_MAXIMUM_SEGMENT_SIZE),
-            KIND_WINDOW_SCALE => Some(LEN_WINDOW_SCALE),
-            KIND_SELECTIVE_ACK_PERMITTED => Some(LEN_SELECTIVE_ACK_PERMITTED),
-            KIND_TIMESTAMP => Some(LEN_TIMESTAMP),
-            KIND_NOOP | KIND_SELECTIVE_ACK => None,
+        use TcpOptionElement::*;
+
+        let invalid_size = || TcpOptionReadError::UnexpectedSize {
+            option_id: self.kind(),
+            size: self.len_u8(),
+        };
+        let check_len = |expected| {
+            if self.len_u8() == expected {
+                Ok(())
+            } else {
+                Err(invalid_size())
+            }
+        };
+        let data = self.data();
+        let element = match self.kind() {
+            KIND_NOOP => Noop,
+            KIND_MAXIMUM_SEGMENT_SIZE => {
+                check_len(LEN_MAXIMUM_SEGMENT_SIZE)?;
+                MaximumSegmentSize(u16::from_be_bytes(*data.first_chunk().unwrap()))
+            }
+            KIND_WINDOW_SCALE => {
+                check_len(LEN_WINDOW_SCALE)?;
+                WindowScale(data[0])
+            }
+            KIND_SELECTIVE_ACK_PERMITTED => {
+                check_len(LEN_SELECTIVE_ACK_PERMITTED)?;
+                SelectiveAcknowledgementPermitted
+            }
+            KIND_SELECTIVE_ACK => {
+                if !matches!(self.len(), 10 | 18 | 26 | 34) {
+                    return Err(invalid_size());
+                }
+                let mut blocks = data.chunks_exact(8).map(read_u32_pair);
+                // The validated length guarantees one to four complete blocks.
+                let first = blocks.next().unwrap();
+                SelectiveAcknowledgement(first, [blocks.next(), blocks.next(), blocks.next()])
+            }
+            KIND_TIMESTAMP => {
+                check_len(LEN_TIMESTAMP)?;
+                let (ts, echo) = read_u32_pair(data);
+                Timestamp(ts, echo)
+            }
             _ => return Ok(None),
         };
-        // TcpOptionsIterator reports a short option as UnexpectedEndOfSlice,
-        // but here the slice is exactly the advertised length.
-        if let Some(expected_len) = expected_len {
-            if self.len() != expected_len {
-                return Err(TcpOptionReadError::UnexpectedSize {
-                    option_id: self.kind(),
-                    size: self.len(),
-                });
-            }
-        }
-        match TcpOptionsIterator::from_slice(self.slice).next() {
-            Some(result) => result.map(Some),
-            None => Ok(None),
-        }
+        Ok(Some(element))
     }
+}
+
+// Timestamp values and SACK blocks both contain two big-endian u32s.
+fn read_u32_pair(data: &[u8]) -> (u32, u32) {
+    debug_assert_eq!(data.len(), 8);
+    (
+        u32::from_be_bytes(*data.first_chunk().unwrap()),
+        u32::from_be_bytes(*data.last_chunk().unwrap()),
+    )
 }
 
 impl core::fmt::Display for TcpOptionSlice<'_> {
@@ -179,10 +219,15 @@ mod test {
     use proptest::prelude::*;
 
     #[test]
+    fn from_slice_empty() {
+        assert_eq!(Ok(None), TcpOptionSlice::from_slice(&[]));
+    }
+
+    #[test]
     fn from_slice_single_byte_kinds() {
         for kind in [KIND_END, KIND_NOOP] {
             let buffer = [kind, 99];
-            let (option, rest) = TcpOptionSlice::from_slice(&buffer).unwrap();
+            let (option, rest) = TcpOptionSlice::from_slice(&buffer).unwrap().unwrap();
             assert_eq!(kind, option.kind());
             assert_eq!(1, option.len());
             assert!(option.data().is_empty());
@@ -194,14 +239,6 @@ mod test {
     #[test]
     fn from_slice_errors() {
         use TcpOptionReadError::*;
-        assert_eq!(
-            Err(UnexpectedEndOfSlice {
-                option_id: KIND_END,
-                expected_len: 1,
-                actual_len: 0
-            }),
-            TcpOptionSlice::from_slice(&[])
-        );
         assert_eq!(
             Err(UnexpectedEndOfSlice {
                 option_id: 99,
@@ -233,16 +270,17 @@ mod test {
         #[test]
         fn from_slice_any_kind(
             kind in 2u8..=255,
-            data in proptest::collection::vec(any::<u8>(), 0..38),
+            data in proptest::collection::vec(any::<u8>(), 0..=253),
             rest in proptest::collection::vec(any::<u8>(), 0..4),
         ) {
             let mut buffer = alloc::vec![kind, (data.len() + 2) as u8];
             buffer.extend_from_slice(&data);
             buffer.extend_from_slice(&rest);
 
-            let (option, actual_rest) = TcpOptionSlice::from_slice(&buffer).unwrap();
+            let (option, actual_rest) = TcpOptionSlice::from_slice(&buffer).unwrap().unwrap();
             prop_assert_eq!(kind, option.kind());
-            prop_assert_eq!((data.len() + 2) as u8, option.len());
+            prop_assert_eq!(data.len() + 2, option.len());
+            prop_assert_eq!((data.len() + 2) as u8, option.len_u8());
             prop_assert_eq!(&data[..], option.data());
             prop_assert_eq!(&buffer[..data.len() + 2], option.slice());
             prop_assert_eq!(&rest[..], actual_rest);
@@ -253,7 +291,10 @@ mod test {
     #[test]
     fn to_element() {
         use TcpOptionElement::*;
-        let decode = |buffer: &[u8]| TcpOptionSlice::from_slice(buffer).unwrap().0.to_element();
+        let decode = |buffer: &[u8]| {
+            let (option, _) = TcpOptionSlice::from_slice(buffer).unwrap().unwrap();
+            option.to_element()
+        };
 
         assert_eq!(Ok(None), decode(&[KIND_END]));
         assert_eq!(Ok(Some(Noop)), decode(&[KIND_NOOP]));
@@ -287,7 +328,10 @@ mod test {
 
     #[test]
     fn display() {
-        let fmt = |buffer: &[u8]| format!("{}", TcpOptionSlice::from_slice(buffer).unwrap().0);
+        let fmt = |buffer: &[u8]| {
+            let (option, _) = TcpOptionSlice::from_slice(buffer).unwrap().unwrap();
+            format!("{option}")
+        };
 
         assert_eq!("kind=0 (End of Option List)", fmt(&[KIND_END]));
         assert_eq!("kind=1 (No-Operation)", fmt(&[KIND_NOOP]));
@@ -305,7 +349,7 @@ mod test {
 
     #[test]
     fn debug_clone_eq() {
-        let (option, _) = TcpOptionSlice::from_slice(&[99, 3, 1]).unwrap();
+        let (option, _) = TcpOptionSlice::from_slice(&[99, 3, 1]).unwrap().unwrap();
         assert_eq!(option, option.clone());
         assert_eq!(
             "TcpOptionSlice { slice: [99, 3, 1] }",

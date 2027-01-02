@@ -199,17 +199,11 @@ impl TcpHeader {
         Ok(())
     }
 
-    /// Returns an iterator that allows to iterate through all
-    /// known TCP header options.
+    /// Iterates over TCP options as [`TcpOptionSlice`]s, including unknown kinds.
+    /// Use [`options_iterator().elements()`](TcpOptionsIterator::elements) to
+    /// decode supported options and skip unknown kinds.
     #[inline]
     pub fn options_iterator(&self) -> TcpOptionsIterator<'_> {
-        self.options.elements_iter()
-    }
-
-    /// Returns an iterator over all TCP header options (known & unknown
-    /// kinds) as zero-copy [`TcpOptionSlice`]s.
-    #[inline]
-    pub fn options_raw_iterator(&self) -> TcpOptionsRawIterator<'_> {
         self.options.raw_iter()
     }
 
@@ -1351,13 +1345,14 @@ mod test {
             &options[..],
             &base
                 .options_iterator()
+                .elements()
                 .map(|x| x.unwrap())
                 .collect::<Vec<TcpOptionElement>>()[..]
         );
     }
 
     #[test]
-    fn options_raw_iterator() {
+    fn options_with_unknown_kind() {
         use tcp_option::*;
         let mut header: TcpHeader = Default::default();
         header
@@ -1376,7 +1371,7 @@ mod test {
         assert_eq!(
             [KIND_FAST_OPEN_COOKIE, KIND_WINDOW_SCALE][..],
             header
-                .options_raw_iterator()
+                .options_iterator()
                 .map(|x| x.unwrap().kind())
                 .collect::<Vec<u8>>()[..]
         );

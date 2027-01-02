@@ -55,12 +55,12 @@ pub mod tcp_option {
     pub const KIND_SELECTIVE_ACK_PERMITTED: u8 = 4;
     /// `u8` identifying a "selective acknowledgement" tcp option.
     pub const KIND_SELECTIVE_ACK: u8 = 5;
-    /// `u8` identifying a "timestamp and echo of previous timestamp" tcp option.
-    pub const KIND_TIMESTAMP: u8 = 8;
     /// `u8` identifying an "echo" tcp option (obsoleted by [`KIND_TIMESTAMP`]).
     pub const KIND_ECHO: u8 = 6;
     /// `u8` identifying an "echo reply" tcp option (obsoleted by [`KIND_TIMESTAMP`]).
     pub const KIND_ECHO_REPLY: u8 = 7;
+    /// `u8` identifying a "timestamp and echo of previous timestamp" tcp option.
+    pub const KIND_TIMESTAMP: u8 = 8;
     /// `u8` identifying a "partial order connection permitted" tcp option (obsolete).
     pub const KIND_PARTIAL_ORDER_CONNECTION_PERMITTED: u8 = 9;
     /// `u8` identifying a "partial order service profile" tcp option (obsolete).
@@ -125,12 +125,12 @@ pub mod tcp_option {
     pub const LEN_WINDOW_SCALE: u8 = 3;
     /// Length in octets/bytes of the "selective acknowledgement permitted" tcp option (includes kind value).
     pub const LEN_SELECTIVE_ACK_PERMITTED: u8 = 2;
-    /// Length in octets/bytes of the "timestamp and echo of previous timestamp" tcp option (includes kind value).
-    pub const LEN_TIMESTAMP: u8 = 10;
     /// Length in octets/bytes of the "echo" tcp option (includes kind value).
     pub const LEN_ECHO: u8 = 6;
     /// Length in octets/bytes of the "echo reply" tcp option (includes kind value).
     pub const LEN_ECHO_REPLY: u8 = 6;
+    /// Length in octets/bytes of the "timestamp and echo of previous timestamp" tcp option (includes kind value).
+    pub const LEN_TIMESTAMP: u8 = 10;
     /// Length in octets/bytes of the "partial order connection permitted" tcp option (includes kind value).
     pub const LEN_PARTIAL_ORDER_CONNECTION_PERMITTED: u8 = 2;
     /// Length in octets/bytes of the "partial order service profile" tcp option (includes kind value).
