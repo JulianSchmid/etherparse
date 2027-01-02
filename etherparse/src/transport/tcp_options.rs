@@ -29,7 +29,7 @@ use crate::{
 /// ```
 ///
 /// [`TcpOptions::elements_iter`] decodes supported [`TcpOptionElement`]s
-/// and skips unknown kinds. Use [`TcpOptions::iter`] to include them.
+/// and skips unknown kinds. Use [`TcpOptions::raw_iter`] to include them.
 ///
 /// ```
 /// use etherparse::{
@@ -440,7 +440,7 @@ impl TcpOptions {
     }
 
     /// Decodes supported TCP options, skipping unknown kinds.
-    /// Equivalent to calling [`self.iter().elements()`](TcpOptionsIterator::elements).
+    /// Equivalent to calling [`self.raw_iter().elements()`](TcpOptionsIterator::elements).
     ///
     /// # Example
     ///
@@ -460,7 +460,7 @@ impl TcpOptions {
     /// ```
     #[inline]
     pub fn elements_iter(&self) -> TcpOptionElementsIter<'_> {
-        self.iter().elements()
+        self.raw_iter().elements()
     }
 
     /// Returns an iterator over all options (including kinds that
@@ -478,7 +478,7 @@ impl TcpOptions {
     /// ]).unwrap();
     ///
     /// let formatted: Vec<String> = options
-    ///     .iter()
+    ///     .raw_iter()
     ///     .map(|o| o.unwrap().to_string())
     ///     .collect();
     /// assert_eq!(
@@ -490,7 +490,7 @@ impl TcpOptions {
     /// );
     /// ```
     #[inline]
-    pub fn iter(&self) -> TcpOptionsIterator<'_> {
+    pub fn raw_iter(&self) -> TcpOptionsIterator<'_> {
         TcpOptionsIterator::from_slice(self.as_slice())
     }
 }
@@ -532,7 +532,7 @@ impl<'a> TryFrom<&'a [TcpOptionElement]> for TcpOptions {
 
 impl core::fmt::Debug for TcpOptions {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        self.iter().fmt(f)
+        self.raw_iter().fmt(f)
     }
 }
 
@@ -720,10 +720,10 @@ mod test {
     }
 
     #[test]
-    fn iter() {
+    fn raw_iter() {
         let options = TcpOptions::from([1, 2, 3, 4]);
         assert_eq!(
-            options.iter(),
+            options.raw_iter(),
             TcpOptionsIterator::from_slice(&[1, 2, 3, 4][..])
         );
     }
@@ -731,7 +731,7 @@ mod test {
     #[test]
     fn elements_iter() {
         let options = TcpOptions::from([34, 2, 2, 4, 5, 180, 0, 0]);
-        assert_eq!(options.elements_iter(), options.iter().elements());
+        assert_eq!(options.elements_iter(), options.raw_iter().elements());
         assert_eq!(
             options.elements_iter().collect::<Vec<_>>(),
             [Ok(TcpOptionElement::MaximumSegmentSize(1460))]

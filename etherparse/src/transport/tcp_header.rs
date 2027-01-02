@@ -204,7 +204,7 @@ impl TcpHeader {
     /// decode supported options and skip unknown kinds.
     #[inline]
     pub fn options_iterator(&self) -> TcpOptionsIterator<'_> {
-        self.options.iter()
+        self.options.raw_iter()
     }
 
     /// Renamed to `TcpHeader::from_slice`
