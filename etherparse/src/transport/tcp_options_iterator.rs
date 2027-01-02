@@ -153,7 +153,7 @@ mod test {
             bytes.extend_from_slice(&data);
             bytes.extend_from_slice(&[KIND_MAXIMUM_SEGMENT_SIZE, 4, 0x05, 0xb4]);
             let options = TcpOptions::try_from_slice(&bytes).unwrap();
-            let mut iter = options.raw_iter();
+            let mut iter = options.iter();
             let unknown = iter.next().unwrap().unwrap();
             prop_assert_eq!(unknown.kind(), kind);
             prop_assert_eq!(unknown.data(), data.as_slice());
@@ -294,7 +294,7 @@ mod test {
     #[test]
     fn debug_unknown_and_malformed() {
         let options = TcpOptions::from([1, 99, 3, 42, 2, 3, 0, 3, 3, 7, 0, 0]);
-        let mut iter = options.raw_iter();
+        let mut iter = options.iter();
         let expected = "[Noop, Unknown(kind=99 len=3 data=0x2a), Err(UnexpectedSize { option_id: 2, size: 3 }), WindowScale(7)]";
         assert_eq!(expected, format!("{iter:?}"));
         assert_eq!(expected, format!("{options:?}"));

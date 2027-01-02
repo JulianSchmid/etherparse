@@ -46,7 +46,7 @@ mod test {
     #[test]
     fn debug_clone_eq_and_rest() {
         let options = TcpOptions::from([1, 99, 3, 42, 2, 3, 0, 3, 3, 7, 0, 0]);
-        let mut iter = options.raw_iter();
+        let mut iter = options.iter();
         assert_eq!(KIND_NOOP, iter.next().unwrap().unwrap().kind());
         let mut elements = iter.elements();
         assert_eq!(elements, elements.clone());

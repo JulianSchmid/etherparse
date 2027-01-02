@@ -3,7 +3,7 @@
 ## Unreleased
 
 * **Breaking change**: `TcpOptionsIterator` and the `options_iterator()` methods on `TcpHeader`, `TcpHeaderSlice` and `TcpSlice` now yield `Result<TcpOptionSlice<'_>, TcpOptionReadError>`. Unknown options are returned with their original bytes and no longer hide subsequent options.
-  * Added `TcpOptionSlice` for zero-copy access to the kind, length, data and original bytes of each option. Use `TcpOptions::raw_iter()` to inspect all options.
+  * Added `TcpOptionSlice` for zero-copy access to the kind, length, data and original bytes of each option. Use `TcpOptions::iter()` to inspect all options.
   * Use `options_iterator().elements()` to decode supported options as `TcpOptionElement`s. Both this method and `TcpOptions::elements_iter()` return the new `TcpOptionElementsIter` adapter.
   * `TcpOptions::elements_iter()` now skips unsupported kinds. Collecting its results no longer fails with `UnknownId` when an unsupported option has a valid length.
   * `TcpHeaderSlice` and `TcpSlice` now return options and iterators that borrow the packet for its full lifetime.
