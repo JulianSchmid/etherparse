@@ -109,7 +109,7 @@ fn main() {
                         value.destination_port()
                     );
                     let options: Vec<Result<TcpOptionElement, TcpOptionReadError>> =
-                        value.options_iterator().collect();
+                        value.options_iterator().elements().collect();
                     println!("    {:?}", options);
                 }
                 None => {}

@@ -3910,6 +3910,7 @@ mod test {
             .tcp()
             .unwrap()
             .options_iterator()
+            .elements()
             .collect();
         assert_eq!(&[Ok(MaximumSegmentSize(1234)), Ok(Noop)], &dec_options[..]);
     }

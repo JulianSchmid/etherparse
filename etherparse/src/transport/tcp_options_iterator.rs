@@ -1,202 +1,107 @@
 use crate::*;
 
-/// Allows iterating over the options after a TCP header.
+/// Iterates over all TCP options (known & unknown kinds) as zero-copy
+/// [`TcpOptionSlice`]s.
+///
+/// Each option is returned with its original bytes, even if its kind is
+/// unknown. Use [`elements()`](Self::elements) to decode supported options.
+///
+/// No-operation options are returned. The end of option list marker and
+/// any bytes after it are omitted. A missing length octet, a length
+/// below two or a truncated option yields one error and
+/// ends iteration. Lengths specific to a kind are checked only when decoding
+/// with [`TcpOptionSlice::to_element`] or [`elements()`](Self::elements).
+///
+/// ```
+/// use etherparse::{tcp_option::*, TcpOptionsIterator};
+///
+/// let options = [
+///     KIND_MAXIMUM_SEGMENT_SIZE, 4, 0x05, 0xb4,
+///     KIND_FAST_OPEN_COOKIE, 6, 1, 2, 3, 4,
+///     KIND_WINDOW_SCALE, 3, 7,
+///     KIND_END,
+/// ];
+/// let kinds: Vec<u8> = TcpOptionsIterator::from_slice(&options)
+///     .map(|o| o.unwrap().kind())
+///     .collect();
+/// assert_eq!(kinds, [KIND_MAXIMUM_SEGMENT_SIZE, KIND_FAST_OPEN_COOKIE, KIND_WINDOW_SCALE]);
+/// ```
 #[derive(Clone, Eq, PartialEq)]
 pub struct TcpOptionsIterator<'a> {
-    pub(crate) options: &'a [u8],
+    options: &'a [u8],
 }
 
 impl<'a> TcpOptionsIterator<'a> {
-    /// Creates an options iterator from a slice containing encoded tcp options.
+    /// Creates an iterator from a slice containing encoded TCP options.
+    #[inline]
     pub fn from_slice(options: &'a [u8]) -> TcpOptionsIterator<'a> {
         TcpOptionsIterator { options }
     }
 
-    /// Returns the non processed part of the options slice.
+    /// Returns the bytes not yet processed by the iterator.
+    /// After the end marker or a framing error this slice is empty.
+    #[inline]
     pub fn rest(&self) -> &'a [u8] {
         self.options
     }
+
+    /// Decodes the remaining options, skipping kinds that have no
+    /// [`TcpOptionElement`] representation.
+    ///
+    /// A supported option with an incorrect but in-bounds length yields
+    /// an error and iteration can continue. Errors from the underlying
+    /// [`TcpOptionsIterator`] end iteration.
+    ///
+    /// ```
+    /// use etherparse::{tcp_option::*, TcpOptionElement, TcpOptionsIterator};
+    ///
+    /// let options = [KIND_FAST_OPEN_COOKIE, 2, KIND_MAXIMUM_SEGMENT_SIZE, 4, 5, 180];
+    /// let mut iter = TcpOptionsIterator::from_slice(&options).elements();
+    /// assert_eq!(Some(Ok(TcpOptionElement::MaximumSegmentSize(1460))), iter.next());
+    /// assert_eq!(None, iter.next());
+    /// ```
+    #[inline]
+    pub fn elements(self) -> TcpOptionElementsIter<'a> {
+        TcpOptionElementsIter { iter: self }
+    }
 }
 
-impl Iterator for TcpOptionsIterator<'_> {
-    type Item = Result<TcpOptionElement, TcpOptionReadError>;
+impl<'a> Iterator for TcpOptionsIterator<'a> {
+    type Item = Result<TcpOptionSlice<'a>, TcpOptionReadError>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        use crate::TcpOptionElement::*;
-        use crate::TcpOptionReadError::*;
-
-        let expect_specific_size =
-            |expected_size: u8, slice: &[u8]| -> Result<(), TcpOptionReadError> {
-                let id = slice[0];
-                if slice.len() < expected_size as usize {
-                    Err(UnexpectedEndOfSlice {
-                        option_id: id,
-                        expected_len: expected_size,
-                        actual_len: slice.len(),
-                    })
-                } else if slice[1] != expected_size {
-                    Err(UnexpectedSize {
-                        option_id: slice[0],
-                        size: slice[1],
-                    })
-                } else {
-                    Ok(())
-                }
-            };
-
-        if self.options.is_empty() {
-            None
-        } else {
-            //first determine the result
-            use tcp_option::*;
-            let result = match self.options[0] {
-                //end
-                KIND_END => None,
-                KIND_NOOP => {
-                    self.options = &self.options[1..];
-                    Some(Ok(Noop))
-                }
-                KIND_MAXIMUM_SEGMENT_SIZE => {
-                    match expect_specific_size(LEN_MAXIMUM_SEGMENT_SIZE, self.options) {
-                        Err(value) => Some(Err(value)),
-                        _ => {
-                            // SAFETY:
-                            // Safe as the slice size is checked beforehand to be at
-                            // least of size LEN_MAXIMUM_SEGMENT_SIZE (4).
-                            let value =
-                                unsafe { get_unchecked_be_u16(self.options.as_ptr().add(2)) };
-                            self.options = &self.options[4..];
-                            Some(Ok(MaximumSegmentSize(value)))
-                        }
-                    }
-                }
-                KIND_WINDOW_SCALE => match expect_specific_size(LEN_WINDOW_SCALE, self.options) {
-                    Err(value) => Some(Err(value)),
-                    _ => {
-                        let value = self.options[2];
-                        self.options = &self.options[3..];
-                        Some(Ok(WindowScale(value)))
-                    }
-                },
-                KIND_SELECTIVE_ACK_PERMITTED => {
-                    match expect_specific_size(LEN_SELECTIVE_ACK_PERMITTED, self.options) {
-                        Err(value) => Some(Err(value)),
-                        _ => {
-                            self.options = &self.options[2..];
-                            Some(Ok(SelectiveAcknowledgementPermitted))
-                        }
-                    }
-                }
-                KIND_SELECTIVE_ACK => {
-                    //check that the length field can be read
-                    if self.options.len() < 2 {
-                        Some(Err(UnexpectedEndOfSlice {
-                            option_id: self.options[0],
-                            expected_len: 2,
-                            actual_len: self.options.len(),
-                        }))
-                    } else {
-                        //check that the length is an allowed one for this option
-                        let len = self.options[1];
-                        if len != 10 && len != 18 && len != 26 && len != 34 {
-                            Some(Err(UnexpectedSize {
-                                option_id: self.options[0],
-                                size: len,
-                            }))
-                        } else if self.options.len() < (len as usize) {
-                            Some(Err(UnexpectedEndOfSlice {
-                                option_id: self.options[0],
-                                expected_len: len,
-                                actual_len: self.options.len(),
-                            }))
-                        } else {
-                            let mut acks: [Option<(u32, u32)>; 3] = [None; 3];
-                            // SAFETY:
-                            // This is safe as above the len is checked
-                            // to be at least 10 and the slice len is
-                            // checked to be at least len bytes.
-                            let first = unsafe {
-                                (
-                                    get_unchecked_be_u32(self.options.as_ptr().add(2)),
-                                    get_unchecked_be_u32(self.options.as_ptr().add(6)),
-                                )
-                            };
-                            for (i, item) in acks.iter_mut().enumerate().take(3) {
-                                let offset = 2 + 8 + (i * 8);
-                                // SAFETY:
-                                // len can only be 10, 18, 26 or 34
-                                // therefore if the offset is smaller then the
-                                // len, then at least 8 bytes can be read.
-                                unsafe {
-                                    if offset < (len as usize) {
-                                        *item = Some((
-                                            get_unchecked_be_u32(self.options.as_ptr().add(offset)),
-                                            get_unchecked_be_u32(
-                                                self.options.as_ptr().add(offset + 4),
-                                            ),
-                                        ));
-                                    }
-                                }
-                            }
-                            //iterate the options
-                            self.options = &self.options[len as usize..];
-                            Some(Ok(SelectiveAcknowledgement(first, acks)))
-                        }
-                    }
-                }
-                KIND_TIMESTAMP => {
-                    match expect_specific_size(LEN_TIMESTAMP, self.options) {
-                        Err(value) => Some(Err(value)),
-
-                        _ => unsafe {
-                            let t = Timestamp(
-                                // SAFETY:
-                                // Safe as the len first gets checked to be equal
-                                // LEN_TIMESTAMP (10).
-                                get_unchecked_be_u32(self.options.as_ptr().add(2)),
-                                get_unchecked_be_u32(self.options.as_ptr().add(6)),
-                            );
-                            self.options = &self.options[10..];
-                            Some(Ok(t))
-                        },
-                    }
-                }
-
-                //unknown id
-                _ => Some(Err(UnknownId(self.options[0]))),
-            };
-
-            //in case the result was an error or the end move the slice to an end position
-            match result {
-                None | Some(Err(_)) => {
-                    let len = self.options.len();
-                    self.options = &self.options[len..len];
-                }
-                _ => {}
+        match TcpOptionSlice::from_slice(self.options).transpose()? {
+            Ok((option, _)) if option.kind() == tcp_option::KIND_END => {
+                self.options = &[];
+                None
             }
-
-            //finally return the result
-            result
+            Ok((option, rest)) => {
+                self.options = rest;
+                Some(Ok(option))
+            }
+            Err(err) => {
+                self.options = &[];
+                Some(Err(err))
+            }
         }
     }
 }
+
+impl core::iter::FusedIterator for TcpOptionsIterator<'_> {}
 
 impl core::fmt::Debug for TcpOptionsIterator<'_> {
     fn fmt(&self, fmt: &mut core::fmt::Formatter) -> Result<(), core::fmt::Error> {
         let mut list = fmt.debug_list();
-
-        // create a copy and iterate over all elements
-        for it in self.clone() {
-            match it {
-                Ok(e) => {
-                    list.entry(&e);
-                }
-                Err(e) => {
-                    list.entry(&Result::<(), TcpOptionReadError>::Err(e.clone()));
-                }
-            }
+        for item in self.clone() {
+            match item {
+                Ok(option) => match option.to_element() {
+                    Ok(Some(element)) => list.entry(&element),
+                    Ok(None) => list.entry(&format_args!("Unknown({option})")),
+                    Err(err) => list.entry(&Err::<(), _>(err)),
+                },
+                Err(err) => list.entry(&Err::<(), _>(err)),
+            };
         }
-
         list.finish()
     }
 }
@@ -204,251 +109,219 @@ impl core::fmt::Debug for TcpOptionsIterator<'_> {
 #[cfg(test)]
 mod test {
     use crate::{tcp_option::*, *};
-    use alloc::format;
+    use alloc::{format, vec::Vec};
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn arbitrary_options(bytes in proptest::collection::vec(any::<u8>(), 0..=40)) {
+            let mut iter = TcpOptionsIterator::from_slice(&bytes);
+            let mut elements = iter.clone().elements();
+            let mut rest = bytes.as_slice();
+            while let Some(item) = iter.next() {
+                match item {
+                    Ok(option) => {
+                        prop_assert_ne!(option.kind(), KIND_END);
+                        prop_assert!(option.len() > 0);
+                        prop_assert_eq!(option.slice(), &rest[..option.len()]);
+                        rest = &rest[option.len()..];
+                        prop_assert_eq!(iter.rest(), rest);
+                        match option.to_element() {
+                            Ok(Some(element)) => prop_assert_eq!(elements.next(), Some(Ok(element))),
+                            Ok(None) => continue,
+                            Err(err) => prop_assert_eq!(elements.next(), Some(Err(err))),
+                        }
+                        prop_assert_eq!(elements.rest(), rest);
+                    }
+                    Err(err) => {
+                        prop_assert_eq!(elements.next(), Some(Err(err)));
+                        prop_assert_eq!(iter.next(), None);
+                        break;
+                    }
+                }
+            }
+            prop_assert!(iter.rest().is_empty());
+            prop_assert_eq!(iter.next(), None);
+            prop_assert_eq!(elements.next(), None);
+            prop_assert!(elements.rest().is_empty());
+            prop_assert_eq!(elements.next(), None);
+        }
+
+        #[test]
+        fn unknown_before_mss(kind in 9u8..=255, data in proptest::collection::vec(any::<u8>(), 0..=34)) {
+            let mut bytes = alloc::vec![kind, (2 + data.len()) as u8];
+            bytes.extend_from_slice(&data);
+            bytes.extend_from_slice(&[KIND_MAXIMUM_SEGMENT_SIZE, 4, 0x05, 0xb4]);
+            let options = TcpOptions::try_from_slice(&bytes).unwrap();
+            let mut iter = options.raw_iter();
+            let unknown = iter.next().unwrap().unwrap();
+            prop_assert_eq!(unknown.kind(), kind);
+            prop_assert_eq!(unknown.data(), data.as_slice());
+            prop_assert_eq!(iter.rest(), &options.as_slice()[data.len() + 2..]);
+            let mut elements = options.elements_iter();
+            prop_assert_eq!(elements.next(), Some(Ok(TcpOptionElement::MaximumSegmentSize(1460))));
+            prop_assert_eq!(elements.next(), None);
+            prop_assert!(elements.rest().is_empty());
+        }
+    }
+
+    fn collect(options: &[u8]) -> Vec<Result<(u8, &[u8]), TcpOptionReadError>> {
+        TcpOptionsIterator::from_slice(options)
+            .map(|r| r.map(|o| (o.kind(), o.data())))
+            .collect()
+    }
 
     #[test]
-    fn debug() {
-        use tcp_option::*;
-        #[rustfmt::skip]
+    #[rustfmt::skip]
+    fn next_known_and_unknown() {
+        let options = [
+            KIND_MAXIMUM_SEGMENT_SIZE, 4, 0x05, 0xb4,
+            KIND_FAST_OPEN_COOKIE, 6, 1, 2, 3, 4,
+            KIND_NOOP,
+            KIND_WINDOW_SCALE, 3, 7,
+            KIND_MULTIPATH, 4, 0x00, 0x81,
+            99, 2,
+            KIND_SELECTIVE_ACK_PERMITTED, 2,
+        ];
         assert_eq!(
-            "[MaximumSegmentSize(0), WindowScale(0)]",
-            format!(
-                "{:?}",
-                TcpOptionsIterator::from_slice(&[
-                    KIND_MAXIMUM_SEGMENT_SIZE, 4, 0, 0,
-                    KIND_WINDOW_SCALE, 3, 0,
-                    KIND_END,
-                ])
-            )
-        );
-        #[rustfmt::skip]
-        assert_eq!(
-            "[MaximumSegmentSize(0), Err(UnexpectedSize { option_id: 3, size: 0 })]",
-            format!(
-                "{:?}",
-                TcpOptionsIterator::from_slice(&[
-                    KIND_MAXIMUM_SEGMENT_SIZE, 4, 0, 0,
-                    KIND_WINDOW_SCALE, 0, 0, 0,
-                ])
-            )
+            collect(&options),
+            [
+                Ok((KIND_MAXIMUM_SEGMENT_SIZE, &[0x05, 0xb4][..])),
+                Ok((KIND_FAST_OPEN_COOKIE, &[1, 2, 3, 4][..])),
+                Ok((KIND_NOOP, &[][..])),
+                Ok((KIND_WINDOW_SCALE, &[7][..])),
+                Ok((KIND_MULTIPATH, &[0x00, 0x81][..])),
+                Ok((99, &[][..])),
+                Ok((KIND_SELECTIVE_ACK_PERMITTED, &[][..])),
+            ]
         );
     }
 
     #[test]
-    fn clone_eq() {
-        use tcp_option::*;
-        let it = TcpOptionsIterator::from_slice(&[KIND_END]);
-        assert_eq!(it, it.clone());
+    fn next_stops_at_end() {
+        let mut it = TcpOptionsIterator::from_slice(&[KIND_NOOP, KIND_END, KIND_NOOP]);
+        assert_eq!(KIND_NOOP, it.next().unwrap().unwrap().kind());
+        assert_eq!(None, it.next());
+        assert!(it.rest().is_empty());
+        assert_eq!(None, it.next());
+    }
+
+    #[test]
+    fn next_empty() {
+        assert!(collect(&[]).is_empty());
+    }
+
+    #[test]
+    fn next_errors_stop_iteration() {
+        use TcpOptionReadError::*;
+        assert_eq!(
+            collect(&[KIND_NOOP, 99, 0, KIND_NOOP]),
+            [
+                Ok((KIND_NOOP, &[][..])),
+                Err(UnexpectedSize {
+                    option_id: 99,
+                    size: 0
+                }),
+            ]
+        );
+        assert_eq!(
+            collect(&[KIND_NOOP, KIND_MULTIPATH]),
+            [
+                Ok((KIND_NOOP, &[][..])),
+                Err(UnexpectedEndOfSlice {
+                    option_id: KIND_MULTIPATH,
+                    expected_len: 2,
+                    actual_len: 1
+                }),
+            ]
+        );
+        let mut it = TcpOptionsIterator::from_slice(&[KIND_FAST_OPEN_COOKIE, 10, 1, 2]);
+        assert_eq!(
+            Some(Err(UnexpectedEndOfSlice {
+                option_id: KIND_FAST_OPEN_COOKIE,
+                expected_len: 10,
+                actual_len: 4
+            })),
+            it.next()
+        );
+        assert!(it.rest().is_empty());
+        assert_eq!(None, it.next());
+    }
+
+    #[test]
+    fn known_kind_with_unexpected_size_is_returned_raw() {
+        let mut it = TcpOptionsIterator::from_slice(&[
+            KIND_MAXIMUM_SEGMENT_SIZE,
+            3,
+            0,
+            KIND_WINDOW_SCALE,
+            3,
+            7,
+        ]);
+        let mss = it.next().unwrap().unwrap();
+        assert_eq!(
+            Err(TcpOptionReadError::UnexpectedSize {
+                option_id: KIND_MAXIMUM_SEGMENT_SIZE,
+                size: 3
+            }),
+            mss.to_element()
+        );
+        assert_eq!(
+            Ok(Some(TcpOptionElement::WindowScale(7))),
+            it.next().unwrap().unwrap().to_element()
+        );
     }
 
     #[test]
     fn from_slice_and_rest() {
         let buffer = [KIND_NOOP, KIND_NOOP, KIND_MAXIMUM_SEGMENT_SIZE, 4];
-        let it = TcpOptionsIterator::from_slice(&buffer);
+        let mut it = TcpOptionsIterator::from_slice(&buffer);
         assert_eq!(it.rest(), &buffer[..]);
+        it.next();
+        assert_eq!(it.rest(), &buffer[1..]);
     }
 
     #[test]
-    #[rustfmt::skip]
-    fn next() {
-        use crate::TcpOptionElement::*;
+    fn debug_clone_eq() {
+        let it = TcpOptionsIterator::from_slice(&[KIND_NOOP, 99, 0]);
+        assert_eq!(it, it.clone());
+        assert_eq!(
+            "[Noop, Err(UnexpectedSize { option_id: 99, size: 0 })]",
+            format!("{:?}", it)
+        );
+    }
 
-        // ok test
-        {
-            fn expect_elements(buffer: &[u8], expected: &[TcpOptionElement]) {
-                // options iterator via from_slice()
-                let mut it = TcpOptionsIterator::from_slice(buffer);
-                for element in expected.iter() {
-                    assert_eq!(element, &it.next().unwrap().unwrap());
-                }
-        
-                //expect no more elements
-                assert_eq!(None, it.next());
-                assert_eq!(0, it.rest().len());
-            }
+    #[test]
+    fn debug_unknown_and_malformed() {
+        let options = TcpOptions::from([1, 99, 3, 42, 2, 3, 0, 3, 3, 7, 0, 0]);
+        let mut iter = options.raw_iter();
+        let expected = "[Noop, Unknown(kind=99 len=3 data=0x2a), Err(UnexpectedSize { option_id: 2, size: 3 }), WindowScale(7)]";
+        assert_eq!(expected, format!("{iter:?}"));
+        assert_eq!(expected, format!("{options:?}"));
+        let header = TcpHeader {
+            options: options.clone(),
+            ..Default::default()
+        };
+        assert!(format!("{header:?}").contains(expected));
+        assert_eq!(KIND_NOOP, iter.next().unwrap().unwrap().kind());
+    }
 
-            // nop & max segment size
-            #[rustfmt::skip]
-            expect_elements(&[
-                    KIND_NOOP, 
-                    KIND_NOOP,
-                    KIND_MAXIMUM_SEGMENT_SIZE, 4, 
-                    0, 1,
-                    KIND_WINDOW_SCALE, 3, 2,
-                    KIND_SELECTIVE_ACK_PERMITTED, 2,
-                    KIND_SELECTIVE_ACK, 10,
-                    0, 0, 0, 10,
-                    0, 0, 0, 11,
-                    KIND_SELECTIVE_ACK, 18, 
-                    0, 0, 0, 12,
-                    0, 0, 0, 13,
-                    0, 0, 0, 14,
-                    0, 0, 0, 15,
-                    KIND_SELECTIVE_ACK, 26, 
-                    0, 0, 0, 16,
-                    0, 0, 0, 17,
-                    0, 0, 0, 18,
-                    0, 0, 0, 19,
-                    0, 0, 0, 20,
-                    0, 0, 0, 21,
-                    KIND_SELECTIVE_ACK, 34, 
-                    0, 0, 0, 22,
-                    0, 0, 0, 23,
-                    0, 0, 0, 24,
-                    0, 0, 0, 25,
-                    0, 0, 0, 26,
-                    0, 0, 0, 27,
-                    0, 0, 0, 28,
-                    0, 0, 0, 29,
-                    KIND_TIMESTAMP, 10, 
-                    0, 0, 0, 30, 
-                    0, 0, 0, 31,
-                    KIND_END, 0, 0, 0, 0
-                ],
-                &[
-                    Noop,
-                    Noop,
-                    MaximumSegmentSize(1),
-                    WindowScale(2),
-                    SelectiveAcknowledgementPermitted,
-                    SelectiveAcknowledgement((10,11), [None, None, None]),
-                    SelectiveAcknowledgement((12,13), [Some((14,15)), None, None]),
-                    SelectiveAcknowledgement((16,17), [Some((18,19)), Some((20,21)), None]),
-                    SelectiveAcknowledgement((22,23), [Some((24,25)), Some((26,27)), Some((28,29))]),
-                    Timestamp(30,31)
-                ]
+    #[test]
+    fn borrowed_options() {
+        let mut header = TcpHeader::default();
+        header.set_options_raw(&[34, 2, 2, 4, 5, 180]).unwrap();
+        let bytes = header.to_bytes();
+        // The options borrow the packet independently of either wrapper.
+        let from_header = TcpHeaderSlice::from_slice(&bytes)
+            .unwrap()
+            .options_iterator();
+        let from_segment = TcpSlice::from_slice(&bytes).unwrap().options_iterator();
+        for iter in [from_header, from_segment, header.options_iterator()] {
+            assert_eq!(iter.clone().next().unwrap().unwrap().slice(), &[34, 2]);
+            assert_eq!(
+                iter.elements().collect::<Result<Vec<_>, _>>().unwrap(),
+                [TcpOptionElement::MaximumSegmentSize(1460)]
             );
-        }
-
-        // unknown id
-        {
-            let data = [255, 2, 0, 0, 0,
-                0, 0, 0, 0, 0, //10
-                0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, //20
-                0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, //30
-                0, 0, 0, 0];
-            let mut it = TcpOptionsIterator::from_slice(&data);
-            assert_eq!(Some(Err(TcpOptionReadError::UnknownId(255))), it.next());
-            
-            //expect the iterator slice to be moved to the end
-            assert_eq!(0, it.rest().len());
-            assert_eq!(None, it.next());
-            assert_eq!(0, it.rest().len());
-        }
-
-        // unexpected end of slice
-        {
-            fn expect_unexpected_eos(slice: &[u8]) {
-                for i in 1..slice.len()-1 {
-                    let mut it = TcpOptionsIterator::from_slice(&slice[..i]);
-                    assert_eq!(
-                        Some(
-                            Err(
-                                TcpOptionReadError::UnexpectedEndOfSlice{
-                                    option_id: slice[0],
-                                    expected_len: match slice[0] {
-                                        KIND_MAXIMUM_SEGMENT_SIZE => 4,
-                                        KIND_WINDOW_SCALE => 3,
-                                        KIND_SELECTIVE_ACK_PERMITTED => 2,
-                                        KIND_SELECTIVE_ACK => if i < 2 {
-                                            // the inial check only checks if there
-                                            // is enough data to read the length field
-                                            2
-                                        } else {
-                                            slice[1]
-                                        },
-                                        KIND_TIMESTAMP => 10,
-                                        _ => panic!("not part of the tests"),
-                                    },
-                                    actual_len: i
-                                }
-                            )
-                        ),
-                        it.next()
-                    );
-                    //expect the iterator slice to be moved to the end
-                    assert_eq!(0, it.rest().len());
-                    assert_eq!(None, it.next());
-                }
-            }
-
-            expect_unexpected_eos(&[KIND_MAXIMUM_SEGMENT_SIZE, 4, 0, 0]);
-            expect_unexpected_eos(&[KIND_WINDOW_SCALE, 3, 0]);
-            expect_unexpected_eos(&[KIND_MAXIMUM_SEGMENT_SIZE, 4, 0, 0]);
-            expect_unexpected_eos(&[KIND_SELECTIVE_ACK_PERMITTED, 2]);
-            expect_unexpected_eos(&[KIND_SELECTIVE_ACK, 10, 0, 0, 0,
-                                    0, 0, 0, 0, 0]);
-            expect_unexpected_eos(&[KIND_SELECTIVE_ACK, 18, 0, 0, 0,
-                                    0, 0, 0, 0, 0,
-                                    0, 0, 0, 0, 0,
-                                    0, 0, 0]);
-            expect_unexpected_eos(&[KIND_SELECTIVE_ACK, 26, 0, 0, 0,
-                                    0, 0, 0, 0, 0,
-                                    0, 0, 0, 0, 0,
-                                    0, 0, 0, 0, 0,
-                                    0, 0, 0, 0, 0,
-                                    0]);
-            expect_unexpected_eos(&[KIND_SELECTIVE_ACK, 34, 0, 0, 0,
-                                    0, 0, 0, 0, 0, //10
-                                    0, 0, 0, 0, 0,
-                                    0, 0, 0, 0, 0, //20
-                                    0, 0, 0, 0, 0,
-                                    0, 0, 0, 0, 0, //30
-                                    0, 0, 0, 0]);
-            expect_unexpected_eos(&[KIND_TIMESTAMP, 10, 0, 0, 0,
-                                    0, 0, 0, 0, 0]);
-        }
-
-        // unexpected option size error 
-        {
-            fn expect_unexpected_size(id: u8, size: u8) {
-                let data = [
-                    id, size, 0, 0, 0, 0, 0, 0, 0, 0, //10
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //20
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //30
-                    0, 0, 0, 0,
-                ];
-                let mut it = TcpOptionsIterator::from_slice(&data);
-                assert_eq!(
-                    Some(Err(TcpOptionReadError::UnexpectedSize {
-                        option_id: data[0],
-                        size: data[1]
-                    })),
-                    it.next()
-                );
-                //expect the iterator slice to be moved to the end
-                assert_eq!(0, it.rest().len());
-                assert_eq!(None, it.next());
-                assert_eq!(0, it.rest().len());
-            }
-            expect_unexpected_size(KIND_MAXIMUM_SEGMENT_SIZE, 3);
-            expect_unexpected_size(KIND_MAXIMUM_SEGMENT_SIZE, 5);
-        
-            expect_unexpected_size(KIND_WINDOW_SCALE, 2);
-            expect_unexpected_size(KIND_WINDOW_SCALE, 4);
-        
-            expect_unexpected_size(KIND_MAXIMUM_SEGMENT_SIZE, 3);
-            expect_unexpected_size(KIND_MAXIMUM_SEGMENT_SIZE, 5);
-        
-            expect_unexpected_size(KIND_SELECTIVE_ACK_PERMITTED, 1);
-            expect_unexpected_size(KIND_SELECTIVE_ACK_PERMITTED, 3);
-        
-            expect_unexpected_size(KIND_SELECTIVE_ACK, 9);
-            expect_unexpected_size(KIND_SELECTIVE_ACK, 11);
-        
-            expect_unexpected_size(KIND_SELECTIVE_ACK, 17);
-            expect_unexpected_size(KIND_SELECTIVE_ACK, 19);
-        
-            expect_unexpected_size(KIND_SELECTIVE_ACK, 25);
-            expect_unexpected_size(KIND_SELECTIVE_ACK, 27);
-        
-            expect_unexpected_size(KIND_SELECTIVE_ACK, 33);
-            expect_unexpected_size(KIND_SELECTIVE_ACK, 35);
-        
-            expect_unexpected_size(KIND_TIMESTAMP, 9);
-            expect_unexpected_size(KIND_TIMESTAMP, 11);
         }
     }
 }

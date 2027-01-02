@@ -303,13 +303,15 @@ impl<'a> TcpSlice<'a> {
 
     /// Options of the header
     #[inline]
-    pub fn options(&self) -> &[u8] {
+    pub fn options(&self) -> &'a [u8] {
         &self.slice[TcpHeader::MIN_LEN..self.header_len]
     }
 
-    /// Returns an iterator that allows to iterate through all known TCP header options.
+    /// Iterates over TCP options as [`TcpOptionSlice`]s, including unknown kinds.
+    /// Use [`options_iterator().elements()`](TcpOptionsIterator::elements) to
+    /// decode supported options and skip unknown kinds.
     #[inline]
-    pub fn options_iterator(&self) -> TcpOptionsIterator<'_> {
+    pub fn options_iterator(&self) -> TcpOptionsIterator<'a> {
         TcpOptionsIterator::from_slice(self.options())
     }
 
