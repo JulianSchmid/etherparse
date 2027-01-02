@@ -80,9 +80,8 @@ impl<'a> MulticastListenerQueryWithSourcesSlice<'a> {
         // The slice must also be long enough to hold all declared source
         // addresses (16 bytes each). `MldSlice::from_slice` guarantees this.
         debug_assert!(
-            slice.len()
-                >= MulticastListenerQueryWithSourcesHeader::PAYLOAD_LEN
-                    + usize::from(u16::from_be_bytes([slice[18], slice[19]])) * 16
+            (slice.len() - MulticastListenerQueryWithSourcesHeader::PAYLOAD_LEN) / 16
+                >= usize::from(u16::from_be_bytes([slice[18], slice[19]]))
         );
         MulticastListenerQueryWithSourcesSlice { bytes5to8, slice }
     }
@@ -173,11 +172,7 @@ impl<'a> MulticastListenerQueryWithSourcesSlice<'a> {
     /// consecutive bytes are one IPv6 source address).
     #[inline]
     pub fn source_addrs_bytes(&self) -> &'a [u8] {
-        let payload = self.payload();
-        let len = usize::from(self.num_of_sources()) * 16;
-        // SAFETY: `MldSlice::from_slice` guarantees the payload contains
-        // all declared source addresses (num_of_sources * 16 bytes).
-        unsafe { core::slice::from_raw_parts(payload.as_ptr(), len) }
+        &self.payload()[..usize::from(self.num_of_sources()) * 16]
     }
 
     /// Returns an iterator over the source addresses as `[u8; 16]` arrays.

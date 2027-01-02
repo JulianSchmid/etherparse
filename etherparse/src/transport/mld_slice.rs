@@ -155,8 +155,8 @@ impl<'a> MldSlice<'a> {
                     // SAFETY: length checked above to be >= 20, so bytes 18..20 exist.
                     let num_of_sources =
                         usize::from(unsafe { get_unchecked_be_u16(payload.as_ptr().add(18)) });
-                    let required_len =
-                        MulticastListenerQueryWithSourcesHeader::PAYLOAD_LEN + num_of_sources * 16;
+                    let required_len = MulticastListenerQueryWithSourcesHeader::PAYLOAD_LEN
+                        .saturating_add(num_of_sources.saturating_mul(16));
                     if payload.len() < required_len {
                         return Err(err::LenError {
                             required_len,
@@ -354,6 +354,32 @@ mod test {
     use super::*;
     use alloc::{format, vec, vec::Vec};
     use proptest::prelude::*;
+
+    #[test]
+    fn large_source_counts_require_the_full_payload() {
+        // On 16-bit targets even the addition of the fixed header can overflow.
+        for count in [4094u16, 4095, 4096, u16::MAX] {
+            let mut query = [0; 20];
+            query[18..].copy_from_slice(&count.to_be_bytes());
+            let err = MldSlice::from_slice(130, [0; 4], &query).unwrap_err();
+            let required = 20 + u32::from(count) * 16;
+            assert_eq!(
+                err.required_len,
+                usize::try_from(required).unwrap_or(usize::MAX)
+            );
+
+            let mut record = [0; 20];
+            record[2..4].copy_from_slice(&count.to_be_bytes());
+            for aux in [0, 3, u8::MAX] {
+                record[1] = aux;
+                let err = MulticastAddressRecordSlice::from_slice(&record).unwrap_err();
+                assert_eq!(
+                    err.required_len,
+                    usize::try_from(required + u32::from(aux) * 4).unwrap_or(usize::MAX)
+                );
+            }
+        }
+    }
 
     /// Returns a `ff02::<last>` style multicast address.
     fn multicast_addr(last: u8) -> [u8; 16] {
