@@ -83,6 +83,8 @@ impl<'a> ComponentTest<'a> {
     /// * `SlicedPacket::from_ip`
     /// * `PacketHeaders::from_ethernet_slice`
     /// * `PacketHeaders::from_ip_slice`
+    /// * `PacketHeaders::from_linux_sll`
+    /// * `LaxSlicedPacket::from_linux_sll`
     fn run(&self) {
         // clone the test so the length fields can be adapted
         let mut test = self.clone();
@@ -250,6 +252,44 @@ impl<'a> ComponentTest<'a> {
 
             // SlicedPacket::from_ip
             ip_down.assert_sliced_packet(SlicedPacket::from_ip(&buffer).unwrap());
+
+            // Exercise each IP composition once per direction for SLL devices
+            // that encode the IP version as an EtherType. The supported
+            // hardware list includes PPP when built with #202.
+            if test.link_exts.is_empty() {
+                let ether_type = test.link.clone().unwrap().ethernet2().unwrap().ether_type;
+                let ip = LaxSlicedPacket::from_ip(&buffer).unwrap();
+                let mut sll = ip_down.clone();
+                for arp_hrd_type in LinuxSllProtocolType::SUPPORTED_ARPHWD {
+                    if !matches!(arp_hrd_type, ArpHardwareId::ETHERNET | ArpHardwareId::PPP) {
+                        continue;
+                    }
+                    for packet_type in [LinuxSllPacketType::HOST, LinuxSllPacketType::OUTGOING] {
+                        sll.link = Some(LinkHeader::LinuxSll(LinuxSllHeader {
+                            packet_type,
+                            arp_hrd_type,
+                            sender_address_valid_length: 0,
+                            sender_address: [0; 8],
+                            protocol_type: LinuxSllProtocolType::EtherType(ether_type),
+                        }));
+                        let bytes = sll.serialize();
+                        sll.assert_headers(PacketHeaders::from_linux_sll(&bytes).unwrap());
+                        let actual = LaxSlicedPacket::from_linux_sll(&bytes).unwrap();
+                        assert_eq!(
+                            sll.link,
+                            actual.link.as_ref().and_then(LinkSlice::to_header)
+                        );
+                        assert!(actual.link_exts.is_empty());
+                        assert_eq!(None, actual.stop_err);
+                        assert_eq!(ip.net, actual.net);
+                        assert_eq!(ip.transport, actual.transport);
+
+                        for len in sll.invalid_ser_lengths().into_iter().flatten() {
+                            assert!(PacketHeaders::from_linux_sll(&bytes[..len]).is_err());
+                        }
+                    }
+                }
+            }
 
             // create unexpected end of slice errors for the different headers
             for len in ip_down.invalid_ser_lengths() {
@@ -803,4 +843,112 @@ fn test_packet_slicing_panics() {
         payload: &[],
     }
     .assert_sliced_packet(s);
+}
+
+#[test]
+fn linux_sll_invalid_header() {
+    use err::linux_sll::{HeaderError, HeaderSliceError};
+    use err::packet::SliceError;
+
+    let mut bytes = [0; LinuxSllHeader::LEN];
+    let invalid_packet_type = LinuxSllPacketType::MAX_VAL + 1;
+    for (packet_type, hardware, err) in [
+        (
+            invalid_packet_type,
+            ArpHardwareId::ETHERNET,
+            HeaderError::UnsupportedPacketTypeField {
+                packet_type: invalid_packet_type,
+            },
+        ),
+        (
+            0,
+            ArpHardwareId::VOID,
+            HeaderError::UnsupportedArpHardwareId {
+                arp_hardware_type: ArpHardwareId::VOID,
+            },
+        ),
+    ] {
+        bytes[..2].copy_from_slice(&packet_type.to_be_bytes());
+        bytes[2..4].copy_from_slice(&u16::from(hardware).to_be_bytes());
+        assert_eq!(
+            Err(SliceError::LinuxSll(err.clone())),
+            PacketHeaders::from_linux_sll(&bytes)
+        );
+        assert_eq!(
+            Err(HeaderSliceError::Content(err)),
+            LaxSlicedPacket::from_linux_sll(&bytes)
+        );
+    }
+}
+
+#[test]
+fn linux_sll_payload() {
+    use LinuxSllProtocolType as Protocol;
+    let payload = [1, 2, 3, 4];
+    // The IPv4 EtherType value must stay opaque on non-EtherType devices.
+    let ipv4 = u16::from(EtherType::IPV4);
+    for (arp_hrd_type, protocol_type) in [
+        (ArpHardwareId::NETLINK, Protocol::NetlinkProtocolType(ipv4)),
+        (
+            ArpHardwareId::IPGRE,
+            Protocol::GenericRoutingEncapsulationProtocolType(ipv4),
+        ),
+        (ArpHardwareId::FRAD, Protocol::Ignored(ipv4)),
+        (
+            ArpHardwareId::ETHERNET,
+            Protocol::LinuxNonstandardEtherType(LinuxNonstandardEtherType::CAN),
+        ),
+        (
+            ArpHardwareId::ETHERNET,
+            Protocol::EtherType(EtherType::WAKE_ON_LAN),
+        ),
+    ] {
+        let header = LinuxSllHeader {
+            packet_type: LinuxSllPacketType::HOST,
+            arp_hrd_type,
+            sender_address_valid_length: 0,
+            sender_address: [0; 8],
+            protocol_type,
+        };
+        let mut bytes = header.to_bytes().to_vec();
+        bytes.extend_from_slice(&payload);
+        let sll = LinuxSllPayloadSlice {
+            protocol_type,
+            payload: &payload,
+        };
+        let (expected_payload, expected_ether) = match protocol_type {
+            Protocol::EtherType(ether_type) => (
+                PayloadSlice::Ether(EtherPayloadSlice {
+                    ether_type,
+                    len_source: LenSource::Slice,
+                    payload: &payload,
+                }),
+                Some(LaxEtherPayloadSlice {
+                    incomplete: false,
+                    ether_type,
+                    len_source: LenSource::Slice,
+                    payload: &payload,
+                }),
+            ),
+            _ => (PayloadSlice::LinuxSll(sll.clone()), None),
+        };
+        let strict = PacketHeaders::from_linux_sll(&bytes).unwrap();
+        assert_eq!(strict.link, Some(LinkHeader::LinuxSll(header.clone())));
+        assert!(strict.link_exts.is_empty());
+        assert_eq!(strict.net, None);
+        assert_eq!(strict.transport, None);
+        assert_eq!(strict.payload, expected_payload);
+
+        let mut lax = LaxSlicedPacket::from_linux_sll(&bytes).unwrap();
+        let link = lax.link.as_ref().unwrap();
+        assert_eq!(link.to_header(), Some(LinkHeader::LinuxSll(header)));
+        assert_eq!(link.sll_payload(), sll);
+        assert!(lax.link_exts.is_empty());
+        assert_eq!(lax.net, None);
+        assert_eq!(lax.transport, None);
+        assert_eq!(lax.stop_err, None);
+        assert_eq!(lax.ether_payload(), expected_ether);
+        lax.link = Some(LinkSlice::LinuxSllPayload(sll));
+        assert_eq!(lax.ether_payload(), expected_ether);
+    }
 }

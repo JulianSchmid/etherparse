@@ -10,7 +10,7 @@ pub enum PayloadSlice<'a> {
     /// (e.g. after an ethernet II or vlan header).
     Ether(EtherPayloadSlice<'a>),
 
-    /// Payload of a Linux Cooked Capture v1 (SLL) packet.
+    /// Payload following an SLL header whose protocol is not an EtherType.
     LinuxSll(LinuxSllPayloadSlice<'a>),
 
     /// MACsec encrypted or modified payload.
@@ -110,7 +110,7 @@ mod test {
         );
         assert_eq!(
             LinuxSll(LinuxSllPayloadSlice {
-                protocol_type: LinuxSllProtocolType::EtherType(EtherType::IPV4),
+                protocol_type: LinuxSllProtocolType::NetlinkProtocolType(0),
                 payload: &payload
             })
             .slice(),

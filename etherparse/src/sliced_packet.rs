@@ -254,15 +254,8 @@ impl<'a> SlicedPacket<'a> {
         SlicedPacketCursor::new().slice_ip(data)
     }
 
-    /// If the slice in the `payload` field contains an ethernet payload
-    /// this method returns the ether type number describing the payload type.
-    ///
-    /// The ether type number can come from an ethernet II header or a
-    /// VLAN header depending on which headers are present.
-    ///
-    /// In case that `ip` and/or `transport` fields are the filled None
-    /// is returned, as the payload contents then are defined by a
-    /// lower layer protocol described in these fields.
+    /// Returns the EtherType of the remaining payload if parsing stopped
+    /// at the link layer and the payload is identified by an EtherType.
     pub fn payload_ether_type(&self) -> Option<EtherType> {
         if self.net.is_some() || self.transport.is_some() {
             None
@@ -272,30 +265,14 @@ impl<'a> SlicedPacket<'a> {
                 Vlan(single_vlan_slice) => Some(single_vlan_slice.ether_type()),
                 Macsec(macsec_slice) => macsec_slice.next_ether_type(),
             }
-        } else if let Some(link) = &self.link {
-            use LinkSlice::*;
-            match link {
-                Ethernet2(eth) => Some(eth.ether_type()),
-                LinkSlice::LinuxSll(e) => match e.protocol_type() {
-                    LinuxSllProtocolType::EtherType(EtherType(v)) => Some(EtherType(v)),
-                    _ => None,
-                },
-                EtherPayload(e) => Some(e.ether_type),
-                LinkSlice::LinuxSllPayload(e) => match e.protocol_type {
-                    LinuxSllProtocolType::EtherType(EtherType(v)) => Some(EtherType(v)),
-                    _ => None,
-                },
-            }
         } else {
-            None
+            self.link.as_ref()?.ether_payload().map(|p| p.ether_type)
         }
     }
 
-    /// Returns the last ether payload of the packet (if one is present).
-    ///
-    /// If VLAN header is present the payload after the most inner VLAN
-    /// header is returned and if there is no VLAN header is present in the
-    /// link field is returned.
+    /// Returns the EtherType payload after the innermost link extension, or
+    /// the link header if there are no extensions. For SLL, only
+    /// [`LinuxSllProtocolType::EtherType`] identifies an EtherType payload.
     pub fn ether_payload(&self) -> Option<EtherPayloadSlice<'a>> {
         if let Some(last_ext) = self.link_exts.last() {
             let mut len_source = LenSource::Slice;
@@ -324,25 +301,8 @@ impl<'a> SlicedPacket<'a> {
                     }
                 }
             }
-        } else if let Some(link) = self.link.as_ref() {
-            match link {
-                LinkSlice::Ethernet2(e) => Some(e.payload()),
-                LinkSlice::LinuxSll(e) => match e.protocol_type() {
-                    LinuxSllProtocolType::EtherType(_) => {
-                        Some(EtherPayloadSlice::try_from(e.payload()).ok()?)
-                    }
-                    _ => None,
-                },
-                LinkSlice::EtherPayload(e) => Some(e.clone()),
-                LinkSlice::LinuxSllPayload(e) => match e.protocol_type {
-                    LinuxSllProtocolType::EtherType(_) => {
-                        Some(EtherPayloadSlice::try_from(e.clone()).ok()?)
-                    }
-                    _ => None,
-                },
-            }
         } else {
-            None
+            self.link.as_ref()?.ether_payload()
         }
     }
 

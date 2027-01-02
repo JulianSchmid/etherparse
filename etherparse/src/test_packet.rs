@@ -11,6 +11,21 @@ pub(crate) struct TestPacket {
 }
 
 impl TestPacket {
+    pub fn linux_sll() -> Self {
+        TestPacket {
+            link: Some(LinkHeader::LinuxSll(LinuxSllHeader {
+                packet_type: LinuxSllPacketType::HOST,
+                arp_hrd_type: ArpHardwareId::ETHERNET,
+                sender_address_valid_length: 6,
+                sender_address: [1, 2, 3, 4, 5, 6, 0, 0],
+                protocol_type: LinuxSllProtocolType::EtherType(EtherType::WAKE_ON_LAN),
+            })),
+            link_exts: ArrayVec::new_const(),
+            net: None,
+            transport: None,
+        }
+    }
+
     pub fn has_arp(&self) -> bool {
         self.net.as_ref().map(|v| v.is_arp()).unwrap_or(false)
     }

@@ -15,7 +15,7 @@ use arrayvec::ArrayVec;
 /// struct as a result.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PacketHeaders<'a> {
-    /// Ethernet II header if present.
+    /// Ethernet II or Linux Cooked Capture v1 (SLL) header, if present.
     pub link: Option<LinkHeader>,
 
     /// Link extension headers (VLAN & MAC Sec headers).
@@ -74,7 +74,7 @@ impl<'a> PacketHeaders<'a> {
     ///         println!("net: {:?}", value.net); // ip & arp
     ///         println!("transport: {:?}", value.transport);
     ///     }
-    /// };
+    /// }
     /// ```
     pub fn from_ethernet_slice(
         slice: &'a [u8],
@@ -96,7 +96,9 @@ impl<'a> PacketHeaders<'a> {
 
     /// Decodes a network packet into different headers from a slice that starts with a Linux Cooked Capture v1 (SLL) header.
     ///
-    /// The result is returned as a [`PacketHeaders`] struct.
+    /// For an EtherType, parsing continues with [`Self::from_ether_type`].
+    /// For other protocols, [`PayloadSlice::LinuxSll`] retains the protocol
+    /// identifier and the bytes following the SLL header.
     ///
     /// # Example
     ///
@@ -109,8 +111,8 @@ impl<'a> PacketHeaders<'a> {
     /// #    .ipv4([192,168,1,1], [192,168,1,2], 20)
     /// #    .udp(21, 1234);
     /// # let payload = [1,2,3,4,5,6,7,8];
-    /// # let mut packet = Vec::<u8>::with_capacity(builder.size(payload.len()));
-    /// # builder.write(&mut packet, &payload).unwrap();
+    /// # let mut packet = vec![0; builder.size(payload.len())];
+    /// # builder.write_to_slice(&mut packet, &payload).unwrap();
     /// use etherparse::PacketHeaders;
     ///
     /// match PacketHeaders::from_linux_sll(&packet) {
@@ -759,6 +761,23 @@ mod test {
                 ids.push(VlanId::try_new(3).unwrap());
                 ids
             });
+        }
+    }
+
+    #[test]
+    fn from_linux_sll() {
+        let test = TestPacket::linux_sll();
+        from_x_slice_link_exts_variants(&test);
+        let data = test.to_vec(&[]);
+        for len in 0..LinuxSllHeader::LEN {
+            let err = LenError {
+                required_len: LinuxSllHeader::LEN,
+                len,
+                len_source: LenSource::Slice,
+                layer: Layer::LinuxSllHeader,
+                layer_start_offset: 0,
+            };
+            from_slice_assert_err(&test, &data[..len], SliceError::Len(err));
         }
     }
 
@@ -1600,9 +1619,12 @@ mod test {
         // write data
         let data = test.to_vec(&payload);
 
-        // from_ethernet_slice
-        if test.link.is_some() {
-            let result = PacketHeaders::from_ethernet_slice(&data).unwrap();
+        if let Some(link) = &test.link {
+            let result = match link {
+                LinkHeader::Ethernet2(_) => PacketHeaders::from_ethernet_slice(&data),
+                LinkHeader::LinuxSll(_) => PacketHeaders::from_linux_sll(&data),
+            }
+            .unwrap();
             assert_eq!(result.link, test.link);
             assert_eq!(result.link_exts, test.link_exts);
             assert_eq!(result.net, test.net);
@@ -1688,12 +1710,12 @@ mod test {
     /// Check that the given errors get triggered if presented with the given
     /// data.
     fn from_slice_assert_err(test: &TestPacket, data: &[u8], err: SliceError) {
-        // from_ethernet_slice
-        if test.link.is_some() {
-            assert_eq!(
-                err.clone(),
-                PacketHeaders::from_ethernet_slice(&data).unwrap_err()
-            );
+        if let Some(link) = &test.link {
+            let result = match link {
+                LinkHeader::Ethernet2(_) => PacketHeaders::from_ethernet_slice(data),
+                LinkHeader::LinuxSll(_) => PacketHeaders::from_linux_sll(data),
+            };
+            assert_eq!(err, result.unwrap_err());
         }
         // from_ether_type (vlan at start)
         if test.link.is_none() && !test.link_exts.is_empty() {
@@ -1730,63 +1752,5 @@ mod test {
         {
             assert_eq!(err, PacketHeaders::from_ip_slice(&data).unwrap_err());
         }
-    }
-}
-
-#[cfg(test)]
-mod linux_sll_tests {
-    use super::*;
-    use alloc::vec::Vec;
-
-    #[test]
-    fn from_linux_sll_parses_ether_type() {
-        let payload = [1, 2, 3, 4];
-        let builder =
-            PacketBuilder::linux_sll(LinuxSllPacketType::HOST, 6, [1, 2, 3, 4, 5, 6, 0, 0])
-                .ipv4([192, 168, 1, 1], [192, 168, 1, 2], 20)
-                .udp(21, 1234);
-        let mut packet = Vec::with_capacity(builder.size(payload.len()));
-        builder.write(&mut packet, &payload).unwrap();
-
-        let actual = PacketHeaders::from_linux_sll(&packet).unwrap();
-        assert!(matches!(actual.link, Some(LinkHeader::LinuxSll(_))));
-        assert!(actual.net.is_some());
-        assert!(actual.transport.is_some());
-        assert_eq!(actual.payload.slice(), &payload);
-    }
-
-    #[test]
-    fn from_linux_sll_keeps_non_ether_type_payload() {
-        let payload = [1, 2, 3, 4];
-        let header = LinuxSllHeader {
-            packet_type: LinuxSllPacketType::HOST,
-            arp_hrd_type: ArpHardwareId::NETLINK,
-            sender_address_valid_length: 0,
-            sender_address: [0; 8],
-            protocol_type: LinuxSllProtocolType::NetlinkProtocolType(0),
-        };
-        let mut data = Vec::with_capacity(header.header_len() + payload.len());
-        header.write(&mut data).unwrap();
-        data.extend_from_slice(&payload);
-
-        let actual = PacketHeaders::from_linux_sll(&data).unwrap();
-        assert_eq!(actual.link, Some(LinkHeader::LinuxSll(header.clone())));
-        assert!(actual.net.is_none());
-        assert!(actual.transport.is_none());
-        assert_eq!(
-            actual.payload,
-            PayloadSlice::LinuxSll(LinuxSllPayloadSlice {
-                protocol_type: header.protocol_type,
-                payload: &payload,
-            })
-        );
-    }
-
-    #[test]
-    fn from_linux_sll_reports_short_header() {
-        assert!(matches!(
-            PacketHeaders::from_linux_sll(&[]),
-            Err(err::packet::SliceError::Len(_))
-        ));
     }
 }
