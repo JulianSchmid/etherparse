@@ -1,23 +1,19 @@
 use crate::{err, ArpHardwareId, EtherType, LinuxNonstandardEtherType};
 
-/// Represents the "protocol type" field in a Linux Cooked Capture v1 packet. It
-/// is represented as an enum due to the meaning of the inner value depending
-/// on the associated arp_hardware_id field.
+/// The protocol field in a Linux Cooked Capture v1 (SLL) header.
 ///
-/// You can convert pairs of ArpHardwareId and its associated u16 value with `
-/// LinuxSllProtocolType::try_from()`, an Err(_) is returned if the relation is
-/// not defined or known.
+/// The same value can identify different protocols depending on the ARP
+/// hardware type. Conversion fails for unsupported hardware types.
 ///
 /// ```
-/// use etherparse::LinuxNonstandardEtherType;
+/// use etherparse::{ArpHardwareId, EtherType, LinuxSllProtocolType};
 ///
-/// // Convert to LinuxNonstandardEtherType using the from & into trait
-/// let link_type: LinuxNonstandardEtherType = 0x0001.try_into().unwrap();
-/// assert_eq!(LinuxNonstandardEtherType::N802_3, link_type);
+/// let ethernet = LinuxSllProtocolType::try_from((ArpHardwareId::ETHERNET, 0x0800)).unwrap();
+/// assert_eq!(ethernet, LinuxSllProtocolType::EtherType(EtherType::IPV4));
 ///
-/// // convert to u16 using the from & into trait
-/// let num: u16 = LinuxNonstandardEtherType::N802_3.try_into().unwrap();
-/// assert_eq!(0x0001, num);
+/// let netlink = LinuxSllProtocolType::try_from((ArpHardwareId::NETLINK, 0x0800)).unwrap();
+/// assert_eq!(netlink, LinuxSllProtocolType::NetlinkProtocolType(0x0800));
+/// assert_eq!(u16::from(netlink), 0x0800);
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, PartialOrd, Ord)]
 pub enum LinuxSllProtocolType {
@@ -101,6 +97,38 @@ impl From<LinuxSllProtocolType> for u16 {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn change_ethernet_protocol() {
+        let mut protocol = LinuxSllProtocolType::EtherType(EtherType::IPV4);
+        protocol.change_value(u16::from(LinuxNonstandardEtherType::CAN));
+        assert_eq!(
+            protocol,
+            LinuxSllProtocolType::LinuxNonstandardEtherType(LinuxNonstandardEtherType::CAN)
+        );
+        protocol.change_value(u16::from(EtherType::IPV4));
+        assert_eq!(protocol, LinuxSllProtocolType::EtherType(EtherType::IPV4));
+    }
+
+    #[test]
+    fn change_non_ethernet_protocol_preserves_variant() {
+        use LinuxSllProtocolType::{
+            GenericRoutingEncapsulationProtocolType, Ignored, NetlinkProtocolType,
+        };
+
+        let ipv4 = u16::from(EtherType::IPV4);
+        for (mut protocol, expected) in [
+            (Ignored(0), Ignored(ipv4)),
+            (NetlinkProtocolType(0), NetlinkProtocolType(ipv4)),
+            (
+                GenericRoutingEncapsulationProtocolType(0),
+                GenericRoutingEncapsulationProtocolType(ipv4),
+            ),
+        ] {
+            protocol.change_value(ipv4);
+            assert_eq!(protocol, expected);
+        }
+    }
 
     #[test]
     fn try_from_pair_arp_hardware_id_u16() {

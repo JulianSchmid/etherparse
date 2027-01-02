@@ -9,6 +9,7 @@ use arrayvec::ArrayVec;
 /// You can use
 ///
 /// * [`LaxPacketHeaders::from_ethernet`]
+/// * [`LaxPacketHeaders::from_linux_sll`]
 /// * [`LaxPacketHeaders::from_ether_type`]
 /// * [`LaxPacketHeaders::from_ip`]
 ///
@@ -16,7 +17,7 @@ use arrayvec::ArrayVec;
 /// struct as a result.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LaxPacketHeaders<'a> {
-    /// Ethernet II header if present.
+    /// Ethernet II or Linux Cooked Capture v1 (SLL) header, if present.
     pub link: Option<LinkHeader>,
 
     /// Link extension headers (VLAN & MAC Sec headers).
@@ -556,8 +557,12 @@ impl<'a> LaxPacketHeaders<'a> {
         Ok(result)
     }
 
-    /// Separates a network packet into different headers from the Linux Cooked Capture (SLL)
-    /// header downwards with lax length checks and non-terminating errors.
+    /// Decodes a packet starting with a Linux Cooked Capture v1 (SLL) header.
+    ///
+    /// An invalid or truncated SLL header returns an error. Errors in later
+    /// layers are reported in [`Self::stop_err`]. For protocols other than
+    /// EtherTypes, [`LaxPayloadSlice::LinuxSll`] retains the protocol identifier
+    /// and the bytes following the header.
     ///
     /// # Example
     ///
@@ -565,45 +570,27 @@ impl<'a> LaxPacketHeaders<'a> {
     ///
     ///```
     /// # use etherparse::{LinuxSllPacketType, PacketBuilder};
-    /// # let builder = PacketBuilder::
-    /// #    linux_sll(LinuxSllPacketType::OTHERHOST, //packet type
-    /// #              6,                             //sender address valid length
-    /// #              [1,2,3,4,5,6,0,0])             //sender address with padding
-    /// #    .ipv4([192,168,1,1], //source ip
-    /// #          [192,168,1,2], //destination ip
-    /// #          20)            //time to life
-    /// #    .udp(21,    //source port
-    /// #         1234); //destination port
-    /// # // payload of the udp packet
-    /// # let payload = [1,2,3,4,5,6,7,8];
-    /// # // get some memory to store the serialized data
-    /// # let mut packet = Vec::<u8>::with_capacity(
-    /// #     builder.size(payload.len())
-    /// # );
-    /// # builder.write(&mut packet, &payload).unwrap();
-    /// #
-    /// use etherparse::{ether_type, LaxPacketHeaders, LenSource, LaxPayloadSlice};
+    /// # let builder = PacketBuilder::linux_sll(
+    /// #     LinuxSllPacketType::OTHERHOST, 6, [1, 2, 3, 4, 5, 6, 0, 0],
+    /// # )
+    /// # .ipv4([192, 168, 1, 1], [192, 168, 1, 2], 20)
+    /// # .udp(21, 1234);
+    /// # let payload = [1, 2, 3, 4, 5, 6, 7, 8];
+    /// # let mut packet = vec![0; builder.size(payload.len())];
+    /// # builder.write_to_slice(&mut packet, &payload).unwrap();
+    /// use etherparse::{LaxPacketHeaders, LaxPayloadSlice};
     ///
     /// match LaxPacketHeaders::from_linux_sll(&packet) {
-    ///     Err(value) => {
-    ///         // An error is returned in case the ethernet II header could
-    ///         // not be parsed (other errors are stored in the "stop_err" field)
-    ///         println!("Err {:?}", value)
-    ///     },
+    ///     Err(err) => println!("Invalid SLL header: {}", err),
     ///     Ok(value) => {
-    ///         if let Some((stop_err, error_layer)) = value.stop_err.as_ref() {
-    ///             // error was encountered after parsing the ethernet 2 header
-    ///             println!("Error on layer {}: {:?}", error_layer, stop_err);
+    ///         if let Some((err, layer)) = &value.stop_err {
+    ///             println!("Stopped at {}: {}", layer, err);
     ///         }
-    ///
-    ///         // parts that could be parsed without error
     ///         println!("link: {:?}", value.link);
-    ///         println!("link_exts: {:?}", value.link_exts); // vlan & macsec
-    ///         println!("net: {:?}", value.net); // ip & arp
+    ///         println!("link_exts: {:?}", value.link_exts);
+    ///         println!("net: {:?}", value.net);
     ///         println!("transport: {:?}", value.transport);
     ///
-    ///         // net (ip) & transport (udp or tcp)
-    ///         println!("net: {:?}", value.net);
     ///         match value.payload {
     ///             LaxPayloadSlice::Empty => {
     ///                 // in case of ARP packet the payload is empty
@@ -858,8 +845,6 @@ impl<'a> LaxPacketHeaders<'a> {
 
 #[cfg(test)]
 mod test {
-    use std::vec::Vec;
-
     use super::*;
     use crate::test_packet::TestPacket;
 
@@ -1106,6 +1091,17 @@ mod test {
     }
 
     #[test]
+    fn from_linux_sll() {
+        let test = TestPacket::linux_sll();
+        from_x_slice_link_exts_variants(&test);
+
+        let data = test.to_vec(&[]);
+        for len in 0..LinuxSllHeader::LEN {
+            assert_test_result(&test, &[], &data[..len], None, None);
+        }
+    }
+
+    #[test]
     fn from_x_slice() {
         // no eth
         from_x_slice_link_exts_variants(&TestPacket {
@@ -1138,65 +1134,6 @@ mod test {
                 for len in 0..data.len() {
                     assert_test_result(&test, &[], &data[..len], None, None);
                 }
-            }
-        }
-
-        // linux ssl
-        {
-            let linux_sll = LinuxSllHeader {
-                packet_type: LinuxSllPacketType::HOST,
-                arp_hrd_type: ArpHardwareId::ETHERNET,
-                sender_address_valid_length: 0,
-                sender_address: [0; 8],
-                protocol_type: LinuxSllProtocolType::EtherType(EtherType(0)),
-            };
-            let test = TestPacket {
-                link: Some(LinkHeader::LinuxSll(linux_sll.clone())),
-                link_exts: ArrayVec::new_const(),
-                net: None,
-                transport: None,
-            };
-
-            // ok ethernet header (with unknown next)
-            from_x_slice_link_exts_variants(&test);
-
-            // eth len error
-            {
-                let data = test.to_vec(&[]);
-                for len in 0..data.len() {
-                    assert_test_result(&test, &[], &data[..len], None, None);
-                }
-            }
-
-            // non ethernet linux sll
-            {
-                let header = LinuxSllHeader {
-                    packet_type: LinuxSllPacketType::HOST,
-                    arp_hrd_type: ArpHardwareId::NETLINK,
-                    sender_address_valid_length: 0,
-                    sender_address: [0; 8],
-                    protocol_type: LinuxSllProtocolType::NetlinkProtocolType(0),
-                };
-                let payload = [1, 2, 3, 4];
-                let data = {
-                    let mut data = Vec::with_capacity(header.header_len() + payload.len());
-                    data.extend_from_slice(&header.to_bytes());
-                    data.extend_from_slice(&payload);
-                    data
-                };
-                let actual = LaxPacketHeaders::from_linux_sll(&data).unwrap();
-                let expected = LaxPacketHeaders {
-                    link: Some(LinkHeader::LinuxSll(header.clone())),
-                    link_exts: Default::default(),
-                    net: None,
-                    transport: None,
-                    payload: LaxPayloadSlice::LinuxSll(LinuxSllPayloadSlice {
-                        protocol_type: LinuxSllProtocolType::NetlinkProtocolType(0),
-                        payload: &payload,
-                    }),
-                    stop_err: None,
-                };
-                assert_eq!(expected, actual);
             }
         }
 

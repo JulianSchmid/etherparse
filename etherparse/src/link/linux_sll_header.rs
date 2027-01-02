@@ -161,11 +161,11 @@ mod test {
             {
                 let (result, rest) = LinuxSllHeader::from_slice(&buffer[..]).unwrap();
                 assert_eq!(input, result);
-                assert_eq!(&buffer[16..], rest);
+                assert_eq!(&buffer[LinuxSllHeader::LEN..], rest);
             }
 
             // call with not enough data in the slice
-            for len in 0..=13 {
+            for len in 0..LinuxSllHeader::LEN {
                 assert_eq!(
                     LinuxSllHeader::from_slice(&buffer[..len]).unwrap_err(),
                     err::linux_sll::HeaderSliceError::Len(err::LenError{
@@ -210,7 +210,7 @@ mod test {
             }
 
             // unexpected eof
-            for len in 0..=13 {
+            for len in 0..LinuxSllHeader::LEN {
                 let mut cursor = Cursor::new(&buffer[0..len]);
                 assert_eq!(
                     LinuxSllHeader::read(&mut cursor)
@@ -232,8 +232,8 @@ mod test {
                 input.write_to_slice(&mut buffer).unwrap();
                 assert_eq!(buffer, input.to_bytes());
             }
-            // len to small
-            for len in 0..14 {
+            // buffer too short
+            for len in 0..LinuxSllHeader::LEN {
                 let mut buffer: [u8;LinuxSllHeader::LEN] = [0;LinuxSllHeader::LEN];
                 assert_eq!(
                     err::SliceWriteSpaceError {
@@ -258,9 +258,9 @@ mod test {
                 assert_eq!(&buffer[..], &input.to_bytes());
             }
 
-            // not enough memory for write (unexpected eof)
-            for len in 0..8 {
-                let mut buffer = [0u8;8];
+            // buffer too short
+            for len in 0..LinuxSllHeader::LEN {
+                let mut buffer = [0; LinuxSllHeader::LEN];
                 let mut writer = Cursor::new(&mut buffer[..len]);
                 assert!(input.write(&mut writer).is_err());
             }

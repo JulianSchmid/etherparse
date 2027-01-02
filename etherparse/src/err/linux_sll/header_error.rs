@@ -1,6 +1,6 @@
 use crate::ArpHardwareId;
 
-/// Errors in an Linux Cooked Capture header encountered while decoding it.
+/// Errors encountered when decoding a Linux Cooked Capture v1 (SLL) header.
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub enum HeaderError {
     /// Error when the "packet byte" field is not one of the known ones

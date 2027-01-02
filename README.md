@@ -10,6 +10,7 @@ A zero allocation supporting library for parsing & writing a bunch of packet bas
 
 Currently supported are:
 * Ethernet II
+* Linux Cooked Capture v1 (SLL)
 * IEEE 802.1Q VLAN Tagging Header
 * MACsec (IEEE 802.1AE)
 * ARP

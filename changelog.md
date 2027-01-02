@@ -5,6 +5,7 @@
 * Added `PacketHeaders::from_linux_sll` and `LaxSlicedPacket::from_linux_sll` for Linux Cooked Capture v1 packets (#203).
 * **Breaking change** — `PayloadSlice::LinuxSll` preserves the protocol identifier and bytes for SLL payloads without an EtherType. Exhaustive matches on `PayloadSlice` must handle the new variant.
 * **Breaking change** — `EtherPayloadSlice::try_from(LinuxSllPayloadSlice)` now returns `Err(())` for `LinuxSllProtocolType::LinuxNonstandardEtherType` values such as CAN. Both `LinkSlice::ether_payload()` and `LaxSlicedPacket::ether_payload()` now return `None` for these values, matching `SlicedPacket::ether_payload()`. Use `LinkSlice::sll_payload()` to access the original protocol and bytes.
+* Fixed a possible overflow on 16-bit targets when reading an SLL sender address with an oversized length.
 
 ## 0.21.2
 

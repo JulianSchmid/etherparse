@@ -57,21 +57,19 @@ impl<'a> LinuxSllSlice<'a> {
         self.header_slice.arp_hardware_type()
     }
 
-    /// Read the link layer address length field from the header
+    /// Returns the advertised sender address length, which can exceed eight bytes.
     #[inline]
     pub fn sender_address_valid_length(&self) -> u16 {
         self.header_slice.sender_address_valid_length()
     }
 
-    /// Read the link layer address field from the header. Only the first
-    /// `LinuxSllSlice::link_layer_address_length` bytes are meaningful
+    /// Returns all eight bytes of the sender address field, including padding.
     #[inline]
     pub fn sender_address_full(&self) -> [u8; 8] {
         self.header_slice.sender_address_full()
     }
 
-    /// Get the meaningful bytes of the slice of the link layer address from
-    /// the header
+    /// Returns the sender address, truncated to the eight bytes available in the header.
     #[inline]
     pub fn sender_address(&self) -> &'a [u8] {
         self.header_slice.sender_address()
@@ -100,8 +98,7 @@ impl<'a> LinuxSllSlice<'a> {
         self.header_slice.slice()
     }
 
-    /// Returns the slice containing the Ethernet II payload & ether type
-    /// identifying it's content type.
+    /// Returns the SLL protocol identifier and the bytes following the header.
     #[inline]
     pub fn payload(&self) -> LinuxSllPayloadSlice<'a> {
         LinuxSllPayloadSlice {
