@@ -174,16 +174,26 @@ impl<'a> MulticastAddressRecordSlice<'a> {
 #[derive(Clone, Debug)]
 pub struct MulticastAddressRecordSliceIter<'a> {
     remaining: &'a [u8],
+    offset: usize,
     count: u16,
 }
 
 impl<'a> MulticastAddressRecordSliceIter<'a> {
+    /// Returns the unparsed bytes. After all declared records are decoded
+    /// successfully, these are the report's Additional Data. After an error
+    /// they start at the record that could not be decoded.
+    #[inline]
+    pub fn rest(&self) -> &'a [u8] {
+        self.remaining
+    }
+
     /// Creates a new iterator over `count` multicast address records
-    /// starting at the beginning of `slice`.
+    /// starting at the beginning of `slice`. Error offsets are relative to that start.
     #[inline]
     pub fn new(slice: &'a [u8], count: u16) -> MulticastAddressRecordSliceIter<'a> {
         MulticastAddressRecordSliceIter {
             remaining: slice,
+            offset: 0,
             count,
         }
     }
@@ -207,13 +217,14 @@ impl<'a> Iterator for MulticastAddressRecordSliceIter<'a> {
         self.count -= 1;
         match MulticastAddressRecordSlice::from_slice(self.remaining) {
             Ok((record, rest)) => {
+                self.offset += record.slice().len();
                 self.remaining = rest;
                 Some(Ok(record))
             }
             Err(e) => {
                 // Stop iteration on error.
                 self.count = 0;
-                Some(Err(e))
+                Some(Err(e.add_offset(self.offset)))
             }
         }
     }

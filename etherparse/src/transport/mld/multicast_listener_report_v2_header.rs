@@ -54,13 +54,12 @@ impl MulticastListenerReportV2Header {
     ///
     /// All fields of this type are located within the first 8 bytes, so
     /// [`MulticastListenerReportV2Header::PAYLOAD_LEN`] is zero and the
-    /// complete ICMPv6 payload consists of multicast address records.
+    /// ICMPv6 payload holds the records and any Additional Data.
     pub const LEN: usize = 8;
 
     /// Number of bytes/octets of the ICMPv6 payload (the bytes after the 8
     /// byte ICMPv6 header) the fixed part of an MLDv2 "Version 2 Multicast
-    /// Listener Report" takes up (zero, the payload only contains the
-    /// multicast address records).
+    /// Listener Report" takes up (zero).
     pub const PAYLOAD_LEN: usize = Self::LEN - 8;
 
     /// The Extension flag occupies the most significant bit of `flags[0]`

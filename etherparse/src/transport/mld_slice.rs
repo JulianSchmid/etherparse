@@ -284,9 +284,9 @@ impl<'a> MldSlice<'a> {
     /// | Message Type | Content |
     /// |---|---|
     /// | [`MldSlice::MulticastListenerQuery`] (v1) | Nothing (empty) |
-    /// | [`MldSlice::MulticastListenerQueryWithSources`] (v2) | Source Address list |
+    /// | [`MldSlice::MulticastListenerQueryWithSources`] (v2) | Source address list and any Additional Data |
     /// | [`MldSlice::MulticastListenerReportV1`] | Nothing (empty, unless trailing data) |
-    /// | [`MldSlice::MulticastListenerReportV2`] | Multicast Address Records |
+    /// | [`MldSlice::MulticastListenerReportV2`] | Multicast address records and any Additional Data |
     /// | [`MldSlice::MulticastListenerDone`] | Nothing (empty, unless trailing data) |
     /// | [`MldSlice::Unknown`] | The complete ICMPv6 payload |
     #[inline]
@@ -897,6 +897,60 @@ mod test {
         );
     }
 
+    #[test]
+    fn additional_data_follows_the_declared_sources_and_records() {
+        // Empty, arbitrary trailing data, and an RFC 9279 No-op TLV.
+        for (flag, tail) in [(0, &[][..]), (0, &[1, 2, 3]), (0x80, &[0, 0, 0, 0])] {
+            let src = source_addr(3);
+            let mut query = v2_query_payload(multicast_addr(5), flag, 125, &[src]);
+            query.extend_from_slice(tail);
+            let MldSlice::MulticastListenerQueryWithSources(q) =
+                MldSlice::from_slice(130, [0; 4], &query).unwrap()
+            else {
+                panic!("expected MLDv2 query")
+            };
+            assert_eq!(q.source_addrs_bytes(), &src);
+            assert_eq!(q.additional_data(), tail);
+            assert_eq!(q.payload(), &query[20..]);
+
+            let mut payload = record_bytes(1, 1, &[src], multicast_addr(5));
+            let first_len = payload.len();
+            payload.extend(record_bytes(2, 0, &[], multicast_addr(6)));
+            payload.extend_from_slice(tail);
+            let MldSlice::MulticastListenerReportV2(r) =
+                MldSlice::from_slice(143, [flag, 0, 0, 2], &payload).unwrap()
+            else {
+                panic!("expected MLDv2 report")
+            };
+            let mut iter = r.multicast_address_records();
+            assert_eq!(iter.rest(), &payload);
+            assert_eq!(iter.next().unwrap().unwrap().aux_data().len(), 4);
+            assert_eq!(iter.rest(), &payload[first_len..]);
+            assert!(iter.next().unwrap().is_ok());
+            assert!(iter.next().is_none());
+            assert_eq!(iter.rest(), tail);
+            assert_eq!(r.additional_data().unwrap(), tail);
+        }
+    }
+
+    #[test]
+    fn truncated_record_is_not_additional_data() {
+        let mut payload = record_bytes(2, 0, &[], multicast_addr(5));
+        payload.extend([1, 0, 0, 1]);
+        let MldSlice::MulticastListenerReportV2(r) =
+            MldSlice::from_slice(143, [0x80, 0, 0, 2], &payload).unwrap()
+        else {
+            panic!("expected MLDv2 report")
+        };
+        let mut iter = r.multicast_address_records();
+        iter.next().unwrap().unwrap();
+        let err = iter.next().unwrap().unwrap_err();
+        assert_eq!(err.layer_start_offset, 20);
+        assert_eq!(r.additional_data(), Err(err));
+        assert!(iter.next().is_none());
+        assert_eq!(iter.rest(), &[1, 0, 0, 1]);
+    }
+
     /// Unlike the query source list, report records are validated lazily,
     /// so an overstated record count must still decode successfully.
     #[test]
@@ -942,7 +996,7 @@ mod test {
                 len: 0,
                 len_source: LenSource::Slice,
                 layer: err::Layer::Mld,
-                layer_start_offset: 0,
+                layer_start_offset: payload.len(),
             }
         );
         // iteration stops after the error

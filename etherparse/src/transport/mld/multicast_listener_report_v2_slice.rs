@@ -6,8 +6,8 @@ use crate::mld::*;
 ///
 /// The `Flags` & `Nr of Mcast Address Records (M)` fields are located in
 /// the first 8 bytes of the ICMPv6 message and are therefore taken from
-/// [`crate::Icmpv6Slice::bytes5to8`] instead of the payload. The complete
-/// ICMPv6 payload consists of the multicast address records.
+/// [`crate::Icmpv6Slice::bytes5to8`]. The payload holds the multicast
+/// address records followed by any Additional Data.
 ///
 /// ```text
 /// 0                   1                   2                   3
@@ -104,7 +104,23 @@ impl<'a> MulticastListenerReportV2Slice<'a> {
         MulticastAddressRecordSliceIter::new(self.payload(), self.num_of_records())
     }
 
-    /// Returns the multicast address records (the complete ICMPv6 payload).
+    /// Returns any bytes after the declared records, regardless of the E flag.
+    /// These may contain extension TLVs and are returned without validation.
+    /// This walks all records. If already iterating, use
+    /// [`MulticastAddressRecordSliceIter::rest`] after successful iteration.
+    ///
+    /// # Errors
+    ///
+    /// Returns a length error relative to the report payload if a record is truncated.
+    pub fn additional_data(&self) -> Result<&'a [u8], crate::err::LenError> {
+        let mut records = self.multicast_address_records();
+        for record in records.by_ref() {
+            record?;
+        }
+        Ok(records.rest())
+    }
+
+    /// Returns all multicast address records followed by any Additional Data.
     #[inline]
     pub fn payload(&self) -> &'a [u8] {
         self.slice

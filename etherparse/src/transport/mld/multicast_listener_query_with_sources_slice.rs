@@ -199,8 +199,15 @@ impl<'a> MulticastListenerQueryWithSourcesSlice<'a> {
         })
     }
 
-    /// Returns the bytes after the 20-byte fixed part of the payload (the
-    /// source address list).
+    /// Returns any bytes after the declared sources, regardless of the E flag.
+    /// These may contain extension TLVs and are returned without validation.
+    #[inline]
+    pub fn additional_data(&self) -> &'a [u8] {
+        &self.payload()[self.source_addrs_bytes().len()..]
+    }
+
+    /// Returns the source address list followed by any Additional Data.
+    /// Use [`Self::source_addrs_bytes`] for just the source list.
     #[inline]
     pub fn payload(&self) -> &'a [u8] {
         // SAFETY: from_slice_unchecked guarantees at least 20 bytes.
