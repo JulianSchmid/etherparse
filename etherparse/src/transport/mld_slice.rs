@@ -1006,13 +1006,13 @@ mod test {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(records.len(), 2);
-        assert_eq!(records[0].multicast_address(), multicast_addr(1));
+        assert_eq!(records[0].multicast_address().octets, multicast_addr(1));
         assert_eq!(records[0].num_of_sources(), 0);
         assert_eq!(
             records[0].record_type(),
             MulticastAddressRecordType::MODE_IS_INCLUDE
         );
-        assert_eq!(records[1].multicast_address(), multicast_addr(2));
+        assert_eq!(records[1].multicast_address().octets, multicast_addr(2));
         assert_eq!(records[1].source_addrs_bytes(), &source_addr(5)[..]);
         assert_eq!(
             records[1].record_type(),

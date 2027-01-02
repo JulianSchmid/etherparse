@@ -1,4 +1,8 @@
-use crate::{err::LenError, mld::MulticastAddressRecordType, *};
+use crate::{
+    err::LenError,
+    mld::{MulticastAddress, MulticastAddressRecordType},
+    *,
+};
 
 /// Header part of an "MLDv2 Multicast Address Record".
 ///
@@ -56,7 +60,7 @@ pub struct MulticastAddressRecordHeader {
 
     /// The Multicast Address field contains the multicast address to
     /// which this Multicast Address Record pertains.
-    pub multicast_address: [u8; 16],
+    pub multicast_address: MulticastAddress,
 }
 
 impl MulticastAddressRecordHeader {
@@ -95,7 +99,9 @@ impl MulticastAddressRecordHeader {
                     *slice.get_unchecked(2),
                     *slice.get_unchecked(3),
                 ]),
-                multicast_address: get_unchecked_16_byte_array(slice.as_ptr().add(4)),
+                multicast_address: MulticastAddress::new(get_unchecked_16_byte_array(
+                    slice.as_ptr().add(4),
+                )),
             }
         };
 
@@ -111,7 +117,7 @@ impl MulticastAddressRecordHeader {
     /// Converts the header to its on-the-wire byte representation.
     pub fn to_bytes(&self) -> [u8; Self::LEN] {
         let n = self.num_of_sources.to_be_bytes();
-        let m = &self.multicast_address;
+        let m = &self.multicast_address.octets;
         [
             self.record_type.0,
             self.aux_data_len,
@@ -173,7 +179,7 @@ mod test {
                 record_type: MulticastAddressRecordType(record_type),
                 aux_data_len,
                 num_of_sources,
-                multicast_address,
+                multicast_address: multicast_address.into(),
             };
 
             // exact length (no trailing bytes)
@@ -227,7 +233,7 @@ mod test {
                 record_type: MulticastAddressRecordType(record_type),
                 aux_data_len,
                 num_of_sources,
-                multicast_address,
+                multicast_address: multicast_address.into(),
             };
 
             let n_be = num_of_sources.to_be_bytes();
@@ -257,7 +263,7 @@ mod test {
                 record_type: MulticastAddressRecordType(record_type),
                 aux_data_len,
                 num_of_sources,
-                multicast_address,
+                multicast_address: multicast_address.into(),
             };
 
             // serialize then deserialize: yields the same header and an empty rest.

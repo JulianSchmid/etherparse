@@ -128,9 +128,11 @@ impl<'a> MulticastAddressRecordSlice<'a> {
 
     /// Returns the multicast address.
     #[inline]
-    pub fn multicast_address(&self) -> [u8; 16] {
+    pub fn multicast_address(&self) -> mld::MulticastAddress {
         // SAFETY: Safe as from_slice checks that the slice has at least LEN (20) bytes.
-        unsafe { get_unchecked_16_byte_array(self.slice.as_ptr().add(4)) }
+        mld::MulticastAddress::new(unsafe {
+            get_unchecked_16_byte_array(self.slice.as_ptr().add(4))
+        })
     }
 
     /// Returns the raw source address bytes.
@@ -293,7 +295,7 @@ mod test {
         );
         assert_eq!(slice.aux_data_len(), 0);
         assert_eq!(slice.num_of_sources(), 0);
-        assert_eq!(slice.multicast_address(), multicast_addr(1));
+        assert_eq!(slice.multicast_address().octets, multicast_addr(1));
         assert_eq!(slice.source_addrs_bytes(), &[]);
         assert_eq!(slice.aux_data(), &[]);
     }
@@ -404,7 +406,7 @@ mod test {
         );
         assert_eq!(header.aux_data_len, 0);
         assert_eq!(header.num_of_sources, 1);
-        assert_eq!(header.multicast_address, multicast_addr(3));
+        assert_eq!(header.multicast_address.octets, multicast_addr(3));
     }
 
     proptest! {
@@ -423,7 +425,7 @@ mod test {
             prop_assert_eq!(record_type, slice.record_type().0);
             prop_assert_eq!(aux_data_len, slice.aux_data_len());
             prop_assert_eq!(num_sources, slice.num_of_sources());
-            prop_assert_eq!(multicast_address, slice.multicast_address());
+            prop_assert_eq!(multicast_address, slice.multicast_address().octets);
             prop_assert_eq!(usize::from(num_sources) * 16, slice.source_addrs_bytes().len());
             prop_assert_eq!(usize::from(aux_data_len) * 4, slice.aux_data().len());
         }
@@ -463,7 +465,7 @@ mod test {
         let bytes = make_record_bytes(1, 0, 0, multicast_addr(1));
         let mut iter = MulticastAddressRecordSliceIter::new(&bytes, 1);
         let record = iter.next().unwrap().unwrap();
-        assert_eq!(record.multicast_address(), multicast_addr(1));
+        assert_eq!(record.multicast_address().octets, multicast_addr(1));
         assert!(iter.next().is_none());
     }
 
@@ -479,9 +481,9 @@ mod test {
             .unwrap();
         assert_eq!(2, records.len());
         assert_eq!(records[0].record_type().0, 1);
-        assert_eq!(records[0].multicast_address(), multicast_addr(1));
+        assert_eq!(records[0].multicast_address().octets, multicast_addr(1));
         assert_eq!(records[1].record_type().0, 2);
-        assert_eq!(records[1].multicast_address(), multicast_addr(2));
+        assert_eq!(records[1].multicast_address().octets, multicast_addr(2));
     }
 
     /// A record count larger than the payload must yield the decodable
