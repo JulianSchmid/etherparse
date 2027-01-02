@@ -73,7 +73,7 @@ mod tests {
                 max_allowed: 2,
                 value_type: ValueType::TcpPayloadLengthIpv6,
             };
-            assert_eq!(format!("{}", &err), format!("{}", PayloadLen(err)));
+            assert_eq!(format!("{}", err), format!("{}", PayloadLen(err)));
         }
 
         // Icmpv6InIpv4

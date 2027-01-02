@@ -199,12 +199,7 @@ impl Icmpv6Header {
 
 #[cfg(test)]
 mod test {
-    use crate::{
-        err::{ValueTooBigError, ValueType},
-        icmpv6::*,
-        test_gens::*,
-        *,
-    };
+    use crate::{icmpv6::*, test_gens::*, *};
     use alloc::{format, vec::Vec};
     use arrayvec::ArrayVec;
     use proptest::prelude::*;
@@ -213,7 +208,7 @@ mod test {
         #[test]
         fn new(icmp_type in icmpv6_type_any()) {
             assert_eq!(
-                Icmpv6Header::new(icmp_type.clone()),
+                Icmpv6Header::new(icmp_type),
                 Icmpv6Header {
                     icmp_type,
                     checksum: 0,
@@ -229,7 +224,7 @@ mod test {
             ip_header in ipv6_any(),
             icmp_type in icmpv6_type_any(),
             // max length is u32::MAX - header_len (7)
-            bad_len in (core::u32::MAX - 7) as usize..=(core::isize::MAX as usize),
+            bad_len in (u32::MAX - 7) as usize..=(isize::MAX as usize),
             payload in proptest::collection::vec(any::<u8>(), 0..1024)
         ) {
 
@@ -248,18 +243,18 @@ mod test {
                     )
                 };
                 assert_eq!(
-                    Icmpv6Header::with_checksum(icmp_type.clone(), ip_header.source, ip_header.destination, too_big_slice),
-                    Err(ValueTooBigError{
+                    Icmpv6Header::with_checksum(icmp_type, ip_header.source, ip_header.destination, too_big_slice),
+                    Err(err::ValueTooBigError {
                         actual: bad_len,
-                        max_allowed: (core::u32::MAX - 8) as usize,
-                        value_type: ValueType::Icmpv6PayloadLength,
+                        max_allowed: (u32::MAX - 8) as usize,
+                        value_type: err::ValueType::Icmpv6PayloadLength,
                     })
                 );
             }
 
             // non error case
             assert_eq!(
-                Icmpv6Header::with_checksum(icmp_type.clone(), ip_header.source, ip_header.destination, &payload).unwrap(),
+                Icmpv6Header::with_checksum(icmp_type, ip_header.source, ip_header.destination, &payload).unwrap(),
                 Icmpv6Header {
                     icmp_type,
                     checksum: icmp_type.calc_checksum(ip_header.source, ip_header.destination, &payload).unwrap(),
@@ -276,7 +271,7 @@ mod test {
         ) {
             let bytes = {
                 Icmpv6Header {
-                    icmp_type: icmp_type.clone(),
+                    icmp_type,
                     checksum,
                 }.to_bytes()
             };
@@ -318,7 +313,7 @@ mod test {
             checksum in any::<u16>(),
         ) {
             let header = Icmpv6Header {
-                icmp_type: icmp_type.clone(),
+                icmp_type,
                 checksum,
             };
             let bytes = header.to_bytes();
@@ -406,7 +401,7 @@ mod test {
             icmp_type in icmpv6_type_any(),
             start_checksum in any::<u16>(),
             // max length is u32::MAX - header_len (7)
-            bad_len in (core::u32::MAX - 7) as usize..=(core::isize::MAX as usize),
+            bad_len in (u32::MAX - 7) as usize..=(isize::MAX as usize),
             payload in proptest::collection::vec(any::<u8>(), 0..1024)
         ) {
 
@@ -429,10 +424,10 @@ mod test {
                         icmp_type,
                         checksum: 0
                     }.update_checksum(ip_header.source, ip_header.destination, too_big_slice),
-                    Err(ValueTooBigError{
+                    Err(err::ValueTooBigError {
                         actual: bad_len,
                         max_allowed: (u32::MAX - 8) as usize,
-                        value_type: ValueType::Icmpv6PayloadLength
+                        value_type: err::ValueType::Icmpv6PayloadLength
                     })
                 );
             }
@@ -619,7 +614,7 @@ mod test {
             format!(
                 "{:?}",
                 Icmpv6Header {
-                    icmp_type: t.clone(),
+                    icmp_type: t,
                     checksum: 7
                 }
             ),

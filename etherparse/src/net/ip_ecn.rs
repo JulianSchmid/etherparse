@@ -160,7 +160,7 @@ mod test {
         // debug
         {
             let a = IpEcn::Ect0;
-            assert_eq!(format!("{:?}", a), format!("Ect0"));
+            assert_eq!(format!("{:?}", a), "Ect0");
         }
 
         // ord & partial ord

@@ -949,11 +949,9 @@ mod tests {
         fn write_error(
             arp in arp_packet_any()
         ) {
-            use std::vec::Vec;
             use std::io::Cursor;
 
-            let mut buf = Vec::with_capacity(arp.packet_len());
-            buf.resize(arp.packet_len(), 0u8);
+            let mut buf = alloc::vec![0; arp.packet_len()];
 
             // check that the write produces an error if not enough memory is present
             for len in 0..arp.packet_len() {

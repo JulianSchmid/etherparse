@@ -113,19 +113,19 @@ mod test {
                 );
 
                 // a hop by hop header that is not at the start triggers an error
-                if false == e.ip_numbers[1..].iter().any(|&x| x == IPV6_HOP_BY_HOP) {
+                if false == e.ip_numbers[1..].contains(&IPV6_HOP_BY_HOP) {
                     // normal read
                     let (header, _, _) = Ipv6ExtensionsSlice::from_slice(ip_numbers[0], e.slice()).unwrap();
                     let mut iter = header.into_iter();
                     let mut slice = e.slice();
 
                     // go through all expected headers
-                    for i in 0..e.ip_numbers.len() - 1 {
+                    for &ip_number in &e.ip_numbers[..e.ip_numbers.len() - 1] {
                         use Ipv6ExtensionSlice::*;
 
                         // iterate and check all results
                         let next = iter.next().unwrap();
-                        match e.ip_numbers[i] {
+                        match ip_number {
                             IPV6_HOP_BY_HOP => {
                                 let header = Ipv6RawExtHeaderSlice::from_slice(slice).unwrap();
                                 assert_eq!(next, HopByHop(header.clone()));
@@ -148,7 +148,7 @@ mod test {
                             },
                             AUTH => {
                                 let header = IpAuthHeaderSlice::from_slice(slice).unwrap();
-                                assert_eq!(next, Authentication(header.clone()));
+                                assert_eq!(next, Authentication(header));
                                 slice = &slice[header.slice().len()..];
                             },
                             _ => unreachable!()

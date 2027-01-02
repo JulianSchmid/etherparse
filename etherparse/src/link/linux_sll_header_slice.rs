@@ -210,7 +210,7 @@ mod test {
                     LinuxSllHeaderSlice::from_slice(&buffer[..len]),
                     Err(err::linux_sll::HeaderSliceError::Len(err::LenError{
                         required_len: LinuxSllHeader::LEN,
-                        len: len,
+                        len,
                         len_source: LenSource::Slice,
                         layer: err::Layer::LinuxSllHeader,
                         layer_start_offset: 0,

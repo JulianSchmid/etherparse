@@ -146,11 +146,11 @@ mod tests {
                 len_source: LenSource::Slice,
                 layer_start_offset: 3,
             };
-            assert_eq!(format!("{}", &err), format!("{}", Len(err)));
+            assert_eq!(format!("{}", err), format!("{}", Len(err)));
         }
         {
             let err = HeaderError::Ipv6Ext(HopByHopNotAtStart);
-            assert_eq!(format!("{}", &err), format!("{}", Content(err.clone())));
+            assert_eq!(format!("{}", err), format!("{}", Content(err.clone())));
         }
     }
 

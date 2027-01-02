@@ -766,13 +766,7 @@ impl Icmpv6Type {
 
 #[cfg(test)]
 mod test {
-    use crate::{
-        err::{ValueTooBigError, ValueType},
-        icmpv6::*,
-        test_gens::*,
-        Icmpv6Type::*,
-        *,
-    };
+    use crate::{icmpv6::*, test_gens::*, Icmpv6Type::*, *};
     use alloc::format;
     use proptest::prelude::*;
 
@@ -884,7 +878,7 @@ mod test {
             code_u8 in any::<u8>(),
             bytes5to8 in any::<[u8;4]>(),
             // max length is u32::MAX - header_len (7)
-            bad_len in (core::u32::MAX - 7) as usize..=(core::isize::MAX as usize),
+            bad_len in (u32::MAX - 7) as usize..=(isize::MAX as usize),
             payload in proptest::collection::vec(any::<u8>(), 0..64)
         ) {
             use Icmpv6Type::*;
@@ -905,10 +899,10 @@ mod test {
                 };
                 assert_eq!(
                     icmpv6_type.calc_checksum(ip_header.source, ip_header.destination, too_big_slice),
-                    Err(ValueTooBigError{
+                    Err(err::ValueTooBigError {
                         actual: bad_len,
-                        max_allowed: (core::u32::MAX - 8) as usize,
-                        value_type: ValueType::Icmpv6PayloadLength
+                        max_allowed: (u32::MAX - 8) as usize,
+                        value_type: err::ValueType::Icmpv6PayloadLength
                     })
                 );
             }
@@ -925,7 +919,7 @@ mod test {
                             payload.len() as u32 + icmpv6_type.header_len() as u32
                         ).to_be_bytes())
                         .add_slice(&Icmpv6Header {
-                            icmp_type: icmp_type.clone(),
+                            icmp_type,
                             checksum: 0 // use zero so the checksum gets correct calculated
                         }.to_bytes())
                         .add_slice(&payload)
@@ -1013,7 +1007,7 @@ mod test {
             ip_header in ipv6_any(),
             icmpv6_type in icmpv6_type_any(),
             // max length is u32::MAX - header_len (7)
-            bad_len in (core::u32::MAX - 7) as usize..=(core::isize::MAX as usize),
+            bad_len in (u32::MAX - 7) as usize..=(isize::MAX as usize),
             payload in proptest::collection::vec(any::<u8>(), 0..1024)
         ) {
             // size error case
@@ -1032,10 +1026,10 @@ mod test {
                 };
                 assert_eq!(
                     icmpv6_type.to_header(ip_header.source, ip_header.destination, too_big_slice),
-                    Err(ValueTooBigError{
+                    Err(err::ValueTooBigError {
                         actual: bad_len,
-                        max_allowed: (core::u32::MAX - 8) as usize,
-                        value_type: ValueType::Icmpv6PayloadLength,
+                        max_allowed: (u32::MAX - 8) as usize,
+                        value_type: err::ValueType::Icmpv6PayloadLength,
                     })
                 );
             }

@@ -207,7 +207,7 @@ mod tests {
                 .0;
             let s = IpHeadersSlice::Ipv4(Ipv4HeaderSlice::from_slice(&header_bytes).unwrap(), exts);
             assert!(s.is_ipv4());
-            assert_eq!(false, s.is_ipv6());
+            assert!(!s.is_ipv6());
             assert!(s.ipv4().is_some());
             assert!(s.ipv6().is_none());
             assert!(s.ipv4_exts().is_some());
@@ -245,7 +245,7 @@ mod tests {
                 Ipv6HeaderSlice::from_slice(&header_bytes).unwrap(),
                 exts.clone(),
             );
-            assert_eq!(false, s.is_ipv4());
+            assert!(!s.is_ipv4());
             assert!(s.is_ipv6());
             assert!(s.ipv4().is_none());
             assert!(s.ipv6().is_some());

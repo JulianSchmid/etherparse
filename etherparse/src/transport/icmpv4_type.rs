@@ -465,9 +465,9 @@ mod test {
                 Unknown {
                     type_u8: unknown_type_u8,
                     code_u8: unknown_code_u8,
-                    bytes5to8: bytes5to8,
+                    bytes5to8,
                 },
-                EchoReply(echo.clone()),
+                EchoReply(echo),
                 DestinationUnreachable(dest_unreach),
                 Redirect(redirect),
                 EchoRequest(echo),

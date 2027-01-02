@@ -412,7 +412,7 @@ mod test {
                             } else {
                                 header.header_len()
                             },
-                            len: len,
+                            len,
                             len_source: LenSource::Slice,
                             layer: err::Layer::Ipv4Header,
                             layer_start_offset: 0,
@@ -495,23 +495,27 @@ mod test {
         // not fragmenting
         {
             let buffer = {
-                let mut header: Ipv4Header = Default::default();
-                header.fragment_offset = 0.try_into().unwrap();
-                header.more_fragments = false;
+                let header = Ipv4Header {
+                    fragment_offset: 0.try_into().unwrap(),
+                    more_fragments: false,
+                    ..Default::default()
+                };
                 let mut buffer = Vec::with_capacity(header.header_len());
                 header.write(&mut buffer).unwrap();
                 buffer
             };
             let slice = Ipv4HeaderSlice::from_slice(&buffer).unwrap();
-            assert_eq!(false, slice.is_fragmenting_payload());
+            assert!(!slice.is_fragmenting_payload());
         }
 
         // fragmenting based on offset
         {
             let buffer = {
-                let mut header: Ipv4Header = Default::default();
-                header.fragment_offset = 1.try_into().unwrap();
-                header.more_fragments = false;
+                let header = Ipv4Header {
+                    fragment_offset: 1.try_into().unwrap(),
+                    more_fragments: false,
+                    ..Default::default()
+                };
                 let mut buffer = Vec::with_capacity(header.header_len());
                 header.write(&mut buffer).unwrap();
                 buffer
@@ -523,9 +527,11 @@ mod test {
         // fragmenting based on more_fragments
         {
             let buffer = {
-                let mut header: Ipv4Header = Default::default();
-                header.fragment_offset = 0.try_into().unwrap();
-                header.more_fragments = true;
+                let header = Ipv4Header {
+                    fragment_offset: 0.try_into().unwrap(),
+                    more_fragments: true,
+                    ..Default::default()
+                };
                 let mut buffer = Vec::with_capacity(header.header_len());
                 header.write(&mut buffer).unwrap();
                 buffer

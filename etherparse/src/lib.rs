@@ -169,25 +169,26 @@
 //! * [`UdpHeaderSlice::from_slice`]
 //! * [`TcpHeaderSlice::from_slice`]
 //!
-//! And for deserialization into the corresponding header structs have a look at:
+//! To deserialize a header from a byte slice, use its `from_slice` method.
+//! With the `std` feature, most headers also support `read` from a stream.
 //!
-//! * [`Ethernet2Header::read`] & [`Ethernet2Header::from_slice`]
-//! * [`LinuxSllHeader::read`] & [`LinuxSllHeader::from_slice`]
-//! * [`SingleVlanHeader::read`] & [`SingleVlanHeader::from_slice`]
-//! * [`MacsecHeader::read`] & [`MacsecHeader::from_slice`]
-//! * [`ArpPacket::read`] & [`ArpPacket::from_slice`]
-//! * [`IpHeaders::read`] & [`IpHeaders::from_slice`]
-//! * [`Ipv4Header::read`] & [`Ipv4Header::from_slice`]
-//! * [`Ipv4Extensions::read`] & [`Ipv4Extensions::from_slice`]
-//! * [`Ipv6Header::read`] & [`Ipv6Header::from_slice`]
-//! * [`Ipv6Extensions::read`] & [`Ipv6Extensions::from_slice`]
-//! * [`Ipv6RawExtHeader::read`] & [`Ipv6RawExtHeader::from_slice`]
-//! * [`IpAuthHeader::read`] & [`IpAuthHeader::from_slice`]
-//! * [`Ipv6FragmentHeader::read`] & [`Ipv6FragmentHeader::from_slice`]
-//! * [`UdpHeader::read`] & [`UdpHeader::from_slice`]
-//! * [`TcpHeader::read`] & [`TcpHeader::from_slice`]
-//! * [`Icmpv4Header::read`] & [`Icmpv4Header::from_slice`]
-//! * [`Icmpv6Header::read`] & [`Icmpv6Header::from_slice`]
+//! * [`Ethernet2Header::from_slice`]
+//! * [`LinuxSllHeader::from_slice`]
+//! * [`SingleVlanHeader::from_slice`]
+//! * [`MacsecHeader::from_slice`]
+//! * [`ArpPacket::from_slice`]
+//! * [`IpHeaders::from_slice`]
+//! * [`Ipv4Header::from_slice`]
+//! * [`Ipv4Extensions::from_slice`]
+//! * [`Ipv6Header::from_slice`]
+//! * [`Ipv6Extensions::from_slice`]
+//! * [`Ipv6RawExtHeader::from_slice`]
+//! * [`IpAuthHeader::from_slice`]
+//! * [`Ipv6FragmentHeader::from_slice`]
+//! * [`UdpHeader::from_slice`]
+//! * [`TcpHeader::from_slice`]
+//! * [`Icmpv4Header::from_slice`]
+//! * [`Icmpv6Header::from_slice`]
 //! * [`IgmpHeader::from_slice`]
 //!
 //! # How to generate fake packet data?
@@ -229,32 +230,26 @@
 //!
 //! Alternatively it is possible to manually build a packet
 //! ([example](https://github.com/JulianSchmid/etherparse/blob/v0.21.2/etherparse/examples/write_ipv4_udp.rs)).
-//! Generally each struct representing a header has a "write" method that allows it to be
-//! serialized. These write methods sometimes automatically calculate checksums and fill them
-//! in. In case this is unwanted behavior (e.g. if you want to generate a packet with an invalid
-//! checksum), it is also possible to call a "write_raw" method that will simply serialize the data
-//! without doing checksum calculations.
+//! Use `to_bytes` to serialize a header without a writer. With the `std` feature,
+//! use `write` to serialize it to a stream. Some `write` methods calculate checksums
+//! automatically. Use `Ipv4Header::write_raw` to preserve the stored IPv4 checksum.
 //!
-//! Read the documentations of the different methods for a more details:
-//!
-//! * [`Ethernet2Header::to_bytes`] & [`Ethernet2Header::write`]
-//! * [`LinuxSllHeader::to_bytes`] & [`LinuxSllHeader::write`]
-//! * [`SingleVlanHeader::to_bytes`] & [`SingleVlanHeader::write`]
-//! * [`MacsecHeader::to_bytes`] & [`MacsecHeader::write`]
-//! * [`ArpPacket::to_bytes`] & [`ArpPacket::write`]
+//! * [`Ethernet2Header::to_bytes`]
+//! * [`LinuxSllHeader::to_bytes`]
+//! * [`SingleVlanHeader::to_bytes`]
+//! * [`MacsecHeader::to_bytes`]
+//! * [`ArpPacket::to_bytes`]
 //! * [`ArpEthIpv4Packet::to_bytes`]
-//! * [`Ipv4Header::to_bytes`] & [`Ipv4Header::write`] & [`Ipv4Header::write_raw`]
-//! * [`Ipv4Extensions::write`]
-//! * [`Ipv6Header::to_bytes`] & [`Ipv6Header::write`]
-//! * [`Ipv6Extensions::write`]
-//! * [`Ipv6RawExtHeader::to_bytes`] & [`Ipv6RawExtHeader::write`]
-//! * [`IpAuthHeader::to_bytes`] & [`IpAuthHeader::write`]
-//! * [`Ipv6FragmentHeader::to_bytes`] & [`Ipv6FragmentHeader::write`]
-//! * [`UdpHeader::to_bytes`] & [`UdpHeader::write`]
-//! * [`TcpHeader::to_bytes`] & [`TcpHeader::write`]
-//! * [`Icmpv4Header::to_bytes`] & [`Icmpv4Header::write`]
-//! * [`Icmpv6Header::to_bytes`] & [`Icmpv6Header::write`]
-//! * [`IgmpHeader::to_bytes`] & [`IgmpHeader::write`]
+//! * [`Ipv4Header::to_bytes`]
+//! * [`Ipv6Header::to_bytes`]
+//! * [`Ipv6RawExtHeader::to_bytes`]
+//! * [`IpAuthHeader::to_bytes`]
+//! * [`Ipv6FragmentHeader::to_bytes`]
+//! * [`UdpHeader::to_bytes`]
+//! * [`TcpHeader::to_bytes`]
+//! * [`Icmpv4Header::to_bytes`]
+//! * [`Icmpv6Header::to_bytes`]
+//! * [`IgmpHeader::to_bytes`]
 //!
 //! # References
 //! * Darpa Internet Program Protocol Specification [RFC 791](https://tools.ietf.org/html/rfc791)
@@ -292,6 +287,35 @@
 //! * Host Extensions for IP Multicasting (IGMPv1) [RFC 1112](https://tools.ietf.org/html/rfc1112)
 //! * Internet Group Management Protocol, Version 2 [RFC 2236](https://tools.ietf.org/html/rfc2236)
 //! * Internet Group Management Protocol, Version 3 [RFC 9776](https://tools.ietf.org/html/rfc9776)
+//!
+// Keep conditional docs after the contiguous crate comments used by cargo-readme.
+#![cfg_attr(
+    feature = "std",
+    doc = r"
+# Stream I/O with `std`
+
+| Read from a stream | Write to a stream |
+| --- | --- |
+| [`Ethernet2Header::read`] | [`Ethernet2Header::write`] |
+| [`LinuxSllHeader::read`] | [`LinuxSllHeader::write`] |
+| [`SingleVlanHeader::read`] | [`SingleVlanHeader::write`] |
+| [`MacsecHeader::read`] | [`MacsecHeader::write`] |
+| [`ArpPacket::read`] | [`ArpPacket::write`] |
+| [`IpHeaders::read`] | [`IpHeaders::write`] |
+| [`Ipv4Header::read`] | [`Ipv4Header::write`] or [`Ipv4Header::write_raw`] |
+| [`Ipv4Extensions::read`] | [`Ipv4Extensions::write`] |
+| [`Ipv6Header::read`] | [`Ipv6Header::write`] |
+| [`Ipv6Extensions::read`] | [`Ipv6Extensions::write`] |
+| [`Ipv6RawExtHeader::read`] | [`Ipv6RawExtHeader::write`] |
+| [`IpAuthHeader::read`] | [`IpAuthHeader::write`] |
+| [`Ipv6FragmentHeader::read`] | [`Ipv6FragmentHeader::write`] |
+| [`UdpHeader::read`] | [`UdpHeader::write`] |
+| [`TcpHeader::read`] | [`TcpHeader::write`] |
+| [`Icmpv4Header::read`] | [`Icmpv4Header::write`] |
+| [`Icmpv6Header::read`] | [`Icmpv6Header::write`] |
+| — | [`IgmpHeader::write`] |
+"
+)]
 //
 // # Reason for 'bool_comparison' disable:
 //

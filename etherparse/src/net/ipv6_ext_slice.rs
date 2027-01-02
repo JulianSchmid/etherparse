@@ -73,7 +73,7 @@ mod test {
             let slice = IpAuthHeaderSlice::from_slice(&buffer).unwrap();
             assert_eq!(
                 format!("Authentication({:?})", slice),
-                format!("{:?}", Authentication(slice.clone()))
+                format!("{:?}", Authentication(slice))
             );
         }
     }

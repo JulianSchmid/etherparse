@@ -43,7 +43,7 @@ mod test {
         {
             let header: TcpHeader = Default::default();
             let buffer = {
-                let mut buffer = Vec::with_capacity(header.header_len() as usize);
+                let mut buffer = Vec::with_capacity(header.header_len());
                 header.write(&mut buffer).unwrap();
                 buffer
             };

@@ -132,7 +132,7 @@ mod test {
         // debug
         {
             let a = MacsecAn(2);
-            assert_eq!(format!("{:?}", a), format!("MacsecAn(2)"));
+            assert_eq!(format!("{:?}", a), "MacsecAn(2)");
         }
 
         // ord & partial ord

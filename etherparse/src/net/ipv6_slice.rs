@@ -344,7 +344,7 @@ mod test {
                 prop_assert_eq!(
                     actual.payload(),
                     &IpPayloadSlice{
-                        ip_number: UDP.into(),
+                        ip_number: UDP,
                         fragmented: false,
                         len_source: LenSource::Ipv6HeaderPayloadLen,
                         payload: &payload,
@@ -364,7 +364,7 @@ mod test {
                 prop_assert_eq!(
                     actual.payload(),
                     &IpPayloadSlice{
-                        ip_number: UDP.into(),
+                        ip_number: UDP,
                         fragmented: false,
                         len_source: LenSource::Ipv6HeaderPayloadLen,
                         payload: &payload,
@@ -384,7 +384,7 @@ mod test {
                 prop_assert_eq!(
                     actual.payload(),
                     &IpPayloadSlice{
-                        ip_number: UDP.into(),
+                        ip_number: UDP,
                         fragmented: false,
                         len_source: LenSource::Slice,
                         payload: &data[ipv6_base.header_len()..],
@@ -408,7 +408,7 @@ mod test {
                 prop_assert_eq!(
                     actual.payload(),
                     &IpPayloadSlice{
-                        ip_number: UDP.into(),
+                        ip_number: UDP,
                         fragmented: false,
                         len_source: LenSource::Slice,
                         payload: &data[ipv6_base.header_len() + auth_base.header_len()..],
@@ -421,7 +421,7 @@ mod test {
                 use crate::err::ipv6::HeaderError;
                 // inject invalid ip version
                 let mut data = data_without_ext.clone();
-                data[0] = data[0] & 0x0f; // version 0
+                data[0] &= 0x0f; // version 0
                 prop_assert_eq!(
                     Ipv6Slice::from_slice(&data).unwrap_err(),
                     SliceError::Header(
@@ -454,7 +454,7 @@ mod test {
                 prop_assert_eq!(
                     Ipv6Slice::from_slice(&data_without_ext[..required_len - 1]).unwrap_err(),
                     SliceError::Len(LenError{
-                        required_len: required_len,
+                        required_len,
                         len: required_len - 1,
                         len_source: LenSource::Slice,
                         layer: Layer::Ipv6Packet,
@@ -471,7 +471,7 @@ mod test {
                 prop_assert_eq!(
                     Ipv6Slice::from_slice(&data_with_ext[..required_len - 1]).unwrap_err(),
                     SliceError::Len(LenError{
-                        required_len: required_len,
+                        required_len,
                         len: required_len - 1,
                         len_source: LenSource::Slice,
                         layer: Layer::Ipv6Packet,
@@ -576,7 +576,7 @@ mod test {
                 prop_assert_eq!(
                     actual.payload(),
                     &IpPayloadSlice{
-                        ip_number: UDP.into(),
+                        ip_number: UDP,
                         fragmented: false,
                         len_source: LenSource::Ipv6HeaderPayloadLen,
                         payload: &payload,
@@ -596,7 +596,7 @@ mod test {
                 prop_assert_eq!(
                     actual.payload(),
                     &IpPayloadSlice{
-                        ip_number: UDP.into(),
+                        ip_number: UDP,
                         fragmented: false,
                         len_source: LenSource::Ipv6HeaderPayloadLen,
                         payload: &payload,
@@ -616,7 +616,7 @@ mod test {
                 prop_assert_eq!(
                     actual.payload(),
                     &IpPayloadSlice{
-                        ip_number: UDP.into(),
+                        ip_number: UDP,
                         fragmented: false,
                         len_source: LenSource::Slice,
                         payload: &data[ipv6_base.header_len()..],
@@ -640,7 +640,7 @@ mod test {
                 prop_assert_eq!(
                     actual.payload(),
                     &IpPayloadSlice{
-                        ip_number: UDP.into(),
+                        ip_number: UDP,
                         fragmented: false,
                         len_source: LenSource::Slice,
                         payload: &data[ipv6_base.header_len() + auth_base.header_len()..],
@@ -653,7 +653,7 @@ mod test {
                 use crate::err::ipv6::HeaderError;
                 // inject invalid ip version
                 let mut data = data_without_ext.clone();
-                data[0] = data[0] & 0x0f; // version 0
+                data[0] &= 0x0f; // version 0
                 prop_assert_eq!(
                     Ipv6Slice::from_slice_lax(&data).unwrap_err(),
                     SliceError::Header(
@@ -690,7 +690,7 @@ mod test {
                 prop_assert_eq!(
                     actual.payload(),
                     &IpPayloadSlice{
-                        ip_number: UDP.into(),
+                        ip_number: UDP,
                         fragmented: false,
                         len_source: LenSource::Slice,
                         payload: &data_without_ext[ipv6_base.header_len()..len],
@@ -776,12 +776,9 @@ mod test {
                 destination: [0; 16],
             }
             .to_bytes();
-            assert_eq!(
-                false,
-                Ipv6Slice::from_slice(&data)
-                    .unwrap()
-                    .is_payload_fragmented()
-            );
+            assert!(!Ipv6Slice::from_slice(&data)
+                .unwrap()
+                .is_payload_fragmented());
         }
 
         // fragmented

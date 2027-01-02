@@ -166,7 +166,7 @@ mod test {
                     Ethernet2Header::from_slice(&buffer[..len]),
                     Err(err::LenError{
                         required_len: Ethernet2Header::LEN,
-                        len: len,
+                        len,
                         len_source: LenSource::Slice,
                         layer: err::Layer::Ethernet2Header,
                         layer_start_offset: 0,

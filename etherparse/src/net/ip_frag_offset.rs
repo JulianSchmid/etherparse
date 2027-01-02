@@ -186,7 +186,7 @@ mod test {
         // debug
         {
             let a = IpFragOffset(123);
-            assert_eq!(format!("{:?}", a), format!("IpFragOffset(123)"));
+            assert_eq!(format!("{:?}", a), "IpFragOffset(123)");
         }
 
         // ord & partial ord

@@ -330,7 +330,7 @@ mod test {
             // ok case
             let header = Icmpv4Header {
                 icmp_type: icmpv4_type.clone(),
-                checksum: checksum,
+                checksum,
             };
             let buffer = {
                 let mut buffer = Vec::with_capacity(header.header_len() + payload.len());
@@ -401,7 +401,7 @@ mod test {
                 (TYPE_TIMESTAMP, non_zero_code),
             ] {
                 let b = {
-                    let mut b = bytes.clone();
+                    let mut b = bytes;
                     b[0] = type_u8;
                     b[1] = code_u8;
                     b
@@ -557,7 +557,7 @@ mod test {
                     Unknown {
                         type_u8: unknown_type_u8,
                         code_u8: unknown_code_u8,
-                        bytes5to8: bytes5to8,
+                        bytes5to8,
                     },
                     8,
                     [
@@ -569,7 +569,7 @@ mod test {
                     ],
                 ),
                 (
-                    EchoReply(echo.clone()),
+                    EchoReply(echo),
                     8,
                     {
                         let id_be = id.to_be_bytes();
@@ -599,7 +599,7 @@ mod test {
                     },
                 ),
                 (
-                    EchoRequest(echo.clone()),
+                    EchoRequest(echo),
                     8,
                     {
                         let id_be = id.to_be_bytes();

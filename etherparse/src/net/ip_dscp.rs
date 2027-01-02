@@ -211,7 +211,7 @@ mod test {
         // debug
         {
             let a = IpDscp(32);
-            assert_eq!(format!("{:?}", a), format!("IpDscp(32)"));
+            assert_eq!(format!("{:?}", a), "IpDscp(32)");
         }
 
         // ord & partial ord

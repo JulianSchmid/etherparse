@@ -443,8 +443,10 @@ mod test {
     fn debug_clone_eq() {
         // ipv4
         {
-            let mut header: Ipv4Header = Default::default();
-            header.protocol = ip_number::UDP;
+            let mut header = Ipv4Header {
+                protocol: ip_number::UDP,
+                ..Default::default()
+            };
             header.set_payload_len(0).unwrap();
             let buffer = header.to_bytes();
 
@@ -614,7 +616,7 @@ mod test {
                 LaxIpSlice::Ipv4(LaxIpv4Slice::from_slice(&data[..]).unwrap().0).payload(),
                 &LaxIpPayloadSlice {
                     incomplete: false,
-                    ip_number: ip_number::UDP.into(),
+                    ip_number: ip_number::UDP,
                     fragmented: header.is_fragmenting_payload(),
                     len_source: LenSource::Ipv4HeaderTotalLen,
                     payload: &payload,
@@ -640,7 +642,7 @@ mod test {
                 LaxIpSlice::Ipv6(LaxIpv6Slice::from_slice(&data[..]).unwrap().0).payload(),
                 &LaxIpPayloadSlice {
                     incomplete: false,
-                    ip_number: ip_number::UDP.into(),
+                    ip_number: ip_number::UDP,
                     fragmented: false,
                     len_source: LenSource::Ipv6HeaderPayloadLen,
                     payload: &payload,
@@ -763,7 +765,7 @@ mod test {
                         actual.payload,
                         LaxIpPayloadSlice{
                             incomplete: false,
-                            ip_number: ip_number::UDP.into(),
+                            ip_number: ip_number::UDP,
                             fragmented: ipv4_header.is_fragmenting_payload(),
                             len_source: LenSource::Ipv4HeaderTotalLen,
                             payload: &payload
@@ -819,7 +821,7 @@ mod test {
                         actual.payload,
                         LaxIpPayloadSlice{
                             incomplete: false,
-                            ip_number: ip_number::UDP.into(),
+                            ip_number: ip_number::UDP,
                             fragmented: ipv4_header.is_fragmenting_payload(),
                             len_source: LenSource::Slice,
                             payload: &payload
@@ -833,7 +835,7 @@ mod test {
                     let mut buffer = buffer.clone();
 
                     // inject bad total length
-                    let bad_len_be = (bad_len as u16).to_be_bytes();
+                    let bad_len_be = bad_len.to_be_bytes();
                     buffer[2] = bad_len_be[0];
                     buffer[3] = bad_len_be[1];
 
@@ -842,14 +844,14 @@ mod test {
                     assert_eq!(None, actual_stop_err);
                     let actual = actual.ipv4().unwrap().clone();
                     let mut expected_header = ipv4_header.clone();
-                    expected_header.total_len = bad_len as u16;
+                    expected_header.total_len = bad_len;
                     assert_eq!(actual.header.to_header(), expected_header);
                     assert_eq!(actual.extensions().to_header(), ipv4_exts);
                     assert_eq!(
                         actual.payload,
                         LaxIpPayloadSlice{
                             incomplete: true,
-                            ip_number: ip_number::UDP.into(),
+                            ip_number: ip_number::UDP,
                             fragmented: ipv4_header.is_fragmenting_payload(),
                             len_source: LenSource::Slice,
                             payload: &payload
@@ -954,7 +956,7 @@ mod test {
                         actual.payload,
                         LaxIpPayloadSlice{
                             incomplete: false,
-                            ip_number: ip_number::UDP.into(),
+                            ip_number: ip_number::UDP,
                             fragmented: ipv6_exts.is_fragmenting_payload(),
                             len_source: LenSource::Ipv6HeaderPayloadLen,
                             payload: &payload
@@ -1002,7 +1004,7 @@ mod test {
                         actual.payload,
                         LaxIpPayloadSlice{
                             incomplete: false,
-                            ip_number: ip_number::UDP.into(),
+                            ip_number: ip_number::UDP,
                             fragmented: ipv6_exts.is_fragmenting_payload(),
                             len_source: LenSource::Slice,
                             payload: &payload
@@ -1039,7 +1041,7 @@ mod test {
                         actual.payload,
                         LaxIpPayloadSlice{
                             incomplete: true,
-                            ip_number: ip_number::UDP.into(),
+                            ip_number: ip_number::UDP,
                             fragmented: ipv6_exts.is_fragmenting_payload(),
                             len_source: LenSource::Slice,
                             payload: &payload

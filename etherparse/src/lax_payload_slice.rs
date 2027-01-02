@@ -107,7 +107,7 @@ mod test {
     #[test]
     fn debug() {
         assert_eq!(
-            format!("Udp {{ payload: {:?}, incomplete: {} }}", &[0u8; 0], false),
+            format!("Udp {{ payload: {:?}, incomplete: {} }}", [0u8; 0], false),
             format!(
                 "{:?}",
                 LaxPayloadSlice::Udp {

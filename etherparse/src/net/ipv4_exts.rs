@@ -450,8 +450,7 @@ mod test {
 
         // Some: Write error
         {
-            let mut buffer = Vec::with_capacity(auth_header.header_len() - 1);
-            buffer.resize(auth_header.header_len() - 1, 0);
+            let mut buffer = alloc::vec![0; auth_header.header_len() - 1];
             let mut cursor = Cursor::new(&mut buffer[..]);
             let err = Ipv4Extensions {
                 auth: Some(auth_header.clone()),
@@ -539,13 +538,10 @@ mod test {
         assert!(Ipv4Extensions { auth: None }.is_empty());
 
         // auth
-        assert_eq!(
-            false,
-            Ipv4Extensions {
-                auth: Some(IpAuthHeader::new(ip_number::UDP, 0, 0, &[]).unwrap()),
-            }
-            .is_empty()
-        );
+        assert!(!Ipv4Extensions {
+            auth: Some(IpAuthHeader::new(ip_number::UDP, 0, 0, &[]).unwrap()),
+        }
+        .is_empty());
     }
 
     proptest! {

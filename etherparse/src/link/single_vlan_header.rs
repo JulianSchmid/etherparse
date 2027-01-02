@@ -149,7 +149,7 @@ mod test {
                         .unwrap_err(),
                     err::LenError{
                         required_len: 4,
-                        len: len,
+                        len,
                         len_source: LenSource::Slice,
                         layer:  err::Layer::VlanHeader,
                         layer_start_offset: 0,
@@ -250,7 +250,7 @@ mod test {
     fn default() {
         let actual: SingleVlanHeader = Default::default();
         assert_eq!(0, actual.pcp.value());
-        assert_eq!(false, actual.drop_eligible_indicator);
+        assert!(!actual.drop_eligible_indicator);
         assert_eq!(0, actual.vlan_id.value());
         assert_eq!(0, actual.ether_type.0);
     }

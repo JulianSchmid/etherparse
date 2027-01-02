@@ -75,12 +75,12 @@ mod tests {
             let err = ipv4_exts::ExtsWalkError::ExtNotReferenced {
                 missing_ext: IpNumber::AUTHENTICATION_HEADER,
             };
-            assert_eq!(format!("{}", &err), format!("{}", Ipv4Exts(err)));
+            assert_eq!(format!("{}", err), format!("{}", Ipv4Exts(err)));
         }
         // Ipv6Exts
         {
             let err = ipv6_exts::ExtsWalkError::HopByHopNotAtStart;
-            assert_eq!(format!("{}", &err), format!("{}", Ipv6Exts(err.clone())));
+            assert_eq!(format!("{}", err), format!("{}", Ipv6Exts(err.clone())));
         }
     }
 

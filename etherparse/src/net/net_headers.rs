@@ -162,8 +162,8 @@ mod tests {
             assert_eq!(s.arp_ref(), None);
             assert!(s.is_ip());
             assert!(s.is_ipv4());
-            assert_eq!(false, s.is_ipv6());
-            assert_eq!(false, s.is_arp());
+            assert!(!s.is_ipv6());
+            assert!(!s.is_arp());
         }
         // ipv6
         {
@@ -174,9 +174,9 @@ mod tests {
             assert_eq!(s.ipv6_ref(), Some((&h, &e)));
             assert_eq!(s.arp_ref(), None);
             assert!(s.is_ip());
-            assert_eq!(false, s.is_ipv4());
+            assert!(!s.is_ipv4());
             assert!(s.is_ipv6());
-            assert_eq!(false, s.is_arp());
+            assert!(!s.is_arp());
         }
         // arp
         {
@@ -194,9 +194,9 @@ mod tests {
             assert_eq!(s.ipv4_ref(), None);
             assert_eq!(s.ipv6_ref(), None);
             assert_eq!(s.arp_ref(), Some(&h));
-            assert_eq!(false, s.is_ip());
-            assert_eq!(false, s.is_ipv4());
-            assert_eq!(false, s.is_ipv6());
+            assert!(!s.is_ip());
+            assert!(!s.is_ipv4());
+            assert!(!s.is_ipv6());
             assert!(s.is_arp());
         }
     }

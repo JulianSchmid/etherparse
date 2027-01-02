@@ -203,11 +203,11 @@ mod test {
             };
             let auth_slice = IpAuthHeaderSlice::from_slice(&buffer).unwrap();
             assert_eq!(
-                &format!("Ipv4ExtensionsSlice {{ auth: {:?} }}", Some(auth_slice.clone())),
+                &format!("Ipv4ExtensionsSlice {{ auth: {:?} }}", Some(auth_slice)),
                 &format!(
                     "{:?}",
                     Ipv4ExtensionsSlice {
-                        auth: Some(auth_slice.clone()),
+                        auth: Some(auth_slice),
                     }
                 )
             );
@@ -239,12 +239,12 @@ mod test {
                 };
                 let auth_slice = IpAuthHeaderSlice::from_slice(&buffer).unwrap();
                 let slice = Ipv4ExtensionsSlice {
-                    auth: Some(auth_slice.clone()),
+                    auth: Some(auth_slice),
                 };
                 assert_eq!(
                     slice.clone(),
                     Ipv4ExtensionsSlice{
-                        auth: Some(auth_slice.clone()),
+                        auth: Some(auth_slice),
                     }
                 );
             }
@@ -355,13 +355,10 @@ mod test {
                 auth.write(&mut buffer).unwrap();
                 buffer
             };
-            assert_eq!(
-                false,
-                Ipv4ExtensionsSlice {
-                    auth: Some(IpAuthHeaderSlice::from_slice(&buffer).unwrap()),
-                }
-                .is_empty()
-            );
+            assert!(!Ipv4ExtensionsSlice {
+                auth: Some(IpAuthHeaderSlice::from_slice(&buffer).unwrap()),
+            }
+            .is_empty());
         }
     }
 }

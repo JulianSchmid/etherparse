@@ -359,8 +359,10 @@ mod test {
     fn debug_clone_eq() {
         // ipv4
         {
-            let mut header: Ipv4Header = Default::default();
-            header.protocol = ip_number::UDP;
+            let mut header = Ipv4Header {
+                protocol: ip_number::UDP,
+                ..Default::default()
+            };
             header.set_payload_len(0).unwrap();
             let buffer = header.to_bytes();
 
@@ -684,7 +686,7 @@ mod test {
             let v4 = ip.ipv4().unwrap().header();
 
             assert!(header.is_ipv4());
-            assert_eq!(false, header.is_ipv6());
+            assert!(!header.is_ipv6());
             assert_eq!(header.ipv4(), Some(v4));
             assert_eq!(header.ipv6(), None);
             assert_eq!(header.ipv4_exts(), Some(ip.ipv4().unwrap().extensions()));
@@ -722,7 +724,7 @@ mod test {
             let header = ip.header();
             let v6 = ip.ipv6().unwrap().header();
 
-            assert_eq!(false, header.is_ipv4());
+            assert!(!header.is_ipv4());
             assert!(header.is_ipv6());
             assert_eq!(header.ipv4(), None);
             assert_eq!(header.ipv6(), Some(v6));
@@ -764,7 +766,7 @@ mod test {
             assert_eq!(
                 IpSlice::Ipv4(Ipv4Slice::from_slice(&data[..]).unwrap()).payload(),
                 &IpPayloadSlice {
-                    ip_number: ip_number::UDP.into(),
+                    ip_number: ip_number::UDP,
                     fragmented: header.is_fragmenting_payload(),
                     len_source: LenSource::Ipv4HeaderTotalLen,
                     payload: &payload,
@@ -789,7 +791,7 @@ mod test {
             assert_eq!(
                 IpSlice::Ipv6(Ipv6Slice::from_slice(&data[..]).unwrap()).payload(),
                 &IpPayloadSlice {
-                    ip_number: ip_number::UDP.into(),
+                    ip_number: ip_number::UDP,
                     fragmented: false,
                     len_source: LenSource::Ipv6HeaderPayloadLen,
                     payload: &payload,
@@ -960,7 +962,7 @@ mod test {
                 assert_eq!(
                     actual.payload,
                     IpPayloadSlice{
-                        ip_number: ip_number::UDP.into(),
+                        ip_number: ip_number::UDP,
                         fragmented: ipv4_header.is_fragmenting_payload(),
                         len_source: LenSource::Ipv4HeaderTotalLen,
                         payload: &payload
@@ -990,7 +992,7 @@ mod test {
                 assert_eq!(
                     actual.payload,
                     IpPayloadSlice{
-                        ip_number: ip_number::UDP.into(),
+                        ip_number: ip_number::UDP,
                         fragmented: ipv6_exts.is_fragmenting_payload(),
                         len_source: LenSource::Ipv6HeaderPayloadLen,
                         payload: &payload
@@ -1029,7 +1031,7 @@ mod test {
                 assert_eq!(
                     actual.payload,
                     IpPayloadSlice{
-                        ip_number: ip_number::UDP.into(),
+                        ip_number: ip_number::UDP,
                         fragmented: ipv6_exts.is_fragmenting_payload(),
                         len_source: LenSource::Slice,
                         payload: &payload

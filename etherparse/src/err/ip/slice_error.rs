@@ -84,12 +84,12 @@ mod tests {
                 len_source: LenSource::Slice,
                 layer_start_offset: 3,
             };
-            assert_eq!(format!("{}", &err), format!("{}", Len(err)));
+            assert_eq!(format!("{}", err), format!("{}", Len(err)));
         }
         // header
         {
             let err = Ip(UnsupportedIpVersion { version_number: 6 });
-            assert_eq!(format!("{}", &err), format!("{}", IpHeaders(err.clone())));
+            assert_eq!(format!("{}", err), format!("{}", IpHeaders(err.clone())));
         }
     }
 

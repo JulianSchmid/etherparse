@@ -42,6 +42,7 @@ impl<'a> SingleVlanHeaderSlice<'a> {
     ///
     /// The caller must ensured that the given slice has the length of
     /// [`SingleVlanHeader::LEN`]
+    #[cfg(feature = "std")]
     #[inline]
     pub(crate) unsafe fn from_slice_unchecked(slice: &[u8]) -> SingleVlanHeaderSlice<'_> {
         SingleVlanHeaderSlice { slice }
@@ -137,7 +138,7 @@ mod test {
                         .unwrap_err(),
                     err::LenError{
                         required_len: 4,
-                        len: len,
+                        len,
                         len_source: LenSource::Slice,
                         layer:  err::Layer::VlanHeader,
                         layer_start_offset: 0,

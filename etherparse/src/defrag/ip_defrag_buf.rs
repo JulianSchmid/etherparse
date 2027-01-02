@@ -292,7 +292,7 @@ mod test {
                 buffer.add(
                     IpFragOffset::try_new(a.1.0 / 8).unwrap(),
                     a.1.1,
-                    &a.1.2
+                    a.1.2
                 ).unwrap();
                 assert_eq!(a.0, buffer.is_complete());
             }

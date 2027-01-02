@@ -770,7 +770,7 @@ mod test {
     fn debug_fmt() {
         use crate::tcp_option::KIND_NOOP;
         let data = [KIND_NOOP, KIND_NOOP, KIND_NOOP, KIND_NOOP];
-        let options = TcpOptions::from(data.clone());
+        let options = TcpOptions::from(data);
         assert_eq!(
             format!("{:?}", TcpOptionsIterator::from_slice(&data)),
             format!("{:?}", options)

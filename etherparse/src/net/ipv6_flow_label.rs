@@ -176,7 +176,7 @@ mod test {
         // debug
         {
             let a = Ipv6FlowLabel(123);
-            assert_eq!(format!("{:?}", a), format!("Ipv6FlowLabel(123)"));
+            assert_eq!(format!("{:?}", a), "Ipv6FlowLabel(123)");
         }
 
         // ord & partial ord
@@ -209,7 +209,7 @@ mod test {
         #[test]
         fn try_new(
             valid_value in 0..=0b1111_11111111_11111111u32,
-            invalid_value in 0b1_0000_00000000_00000000u32..=u32::MAX
+            invalid_value in 0b1_0000_0000_0000_0000_0000_u32..=u32::MAX
         ) {
             use crate::err::{ValueType, ValueTooBigError};
             assert_eq!(
@@ -231,7 +231,7 @@ mod test {
         #[test]
         fn try_from(
             valid_value in 0..=0b1111_11111111_11111111u32,
-            invalid_value in 0b1_0000_00000000_00000000u32..=u32::MAX
+            invalid_value in 0b1_0000_0000_0000_0000_0000_u32..=u32::MAX
         ) {
             use crate::err::{ValueType, ValueTooBigError};
             // try_into

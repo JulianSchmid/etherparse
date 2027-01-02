@@ -1113,7 +1113,7 @@ pub mod ipv6_exts_test_helpers {
     impl ExtensionTestPayload {
         pub fn new(ip_numbers: &[IpNumber], header_sizes: &[u8]) -> ExtensionTestPayload {
             assert!(ip_numbers.len() > 1);
-            assert!(header_sizes.len() > 0);
+            assert!(!header_sizes.is_empty());
 
             let mut result = ExtensionTestPayload {
                 ip_numbers: ip_numbers.to_vec(),
@@ -1198,8 +1198,8 @@ pub mod ipv6_exts_test_helpers {
                 auth: false,
             };
 
-            for i in 0..self.ip_numbers.len() {
-                match self.ip_numbers[i] {
+            for (i, &ip_number) in self.ip_numbers.iter().enumerate() {
+                match ip_number {
                     IPV6_HOP_BY_HOP => {
                         if i != 0 {
                             return true;
@@ -1247,7 +1247,7 @@ pub mod ipv6_exts_test_helpers {
                     _ => return false,
                 }
             }
-            return false;
+            false
         }
 
         /// Checks the if the extensions match the expected values based
@@ -1517,7 +1517,7 @@ pub mod ipv6_exts_test_helpers {
     impl ExtensionTestHeaders {
         pub fn new(ip_numbers: &[IpNumber], header_sizes: &[u8]) -> ExtensionTestHeaders {
             assert!(ip_numbers.len() > 1);
-            assert!(header_sizes.len() > 0);
+            assert!(!header_sizes.is_empty());
 
             let mut result = ExtensionTestHeaders {
                 ip_numbers: ip_numbers.to_vec(),
@@ -1550,10 +1550,7 @@ pub mod ipv6_exts_test_helpers {
                         self.data.hop_by_hop_options.as_mut().unwrap().next_header = new_header;
                     }
                     IPV6_DEST_OPTIONS => {
-                        if self.ip_numbers[..self.ip_numbers.len() - 3]
-                            .iter()
-                            .any(|&x| x == IPV6_ROUTE)
-                        {
+                        if self.ip_numbers[..self.ip_numbers.len() - 3].contains(&IPV6_ROUTE) {
                             self.data
                                 .routing
                                 .as_mut()
@@ -2195,7 +2192,7 @@ mod test {
                     header_sizes
                 );
 
-                if e.ip_numbers[1..e.ip_numbers.len()-1].iter().any(|&x| x == IPV6_HOP_BY_HOP) {
+                if e.ip_numbers[1..e.ip_numbers.len()-1].contains(&IPV6_HOP_BY_HOP) {
                     // a hop by hop header that is not at the start triggers an error
                     let mut writer = Vec::with_capacity(e.data.header_len());
                     assert_eq!(
@@ -2222,8 +2219,7 @@ mod test {
 
                     // write error
                     {
-                        let mut buffer = Vec::with_capacity(e.data.header_len() - 1);
-                        buffer.resize(e.data.header_len() - 1, 0);
+                        let mut buffer = alloc::vec![0; e.data.header_len() - 1];
                         let mut cursor = Cursor::new(&mut buffer[..]);
 
                         let err = e.data.write(
@@ -2432,7 +2428,7 @@ mod test {
                     header_sizes
                 );
 
-                if e.ip_numbers[1..e.ip_numbers.len()-1].iter().any(|&x| x == IPV6_HOP_BY_HOP) {
+                if e.ip_numbers[1..e.ip_numbers.len()-1].contains(&IPV6_HOP_BY_HOP) {
                     // a hop by hop header that is not at the start triggers an error
                     use crate::err::ipv6_exts::ExtsWalkError::HopByHopNotAtStart;
                     assert_eq!(
@@ -2495,35 +2491,29 @@ mod test {
     #[test]
     fn is_fragmenting_payload() {
         // empty
-        assert_eq!(
-            false,
-            Ipv6Extensions {
-                hop_by_hop_options: None,
-                destination_options: None,
-                routing: None,
-                fragment: None,
-                auth: None,
-            }
-            .is_fragmenting_payload()
-        );
+        assert!(!Ipv6Extensions {
+            hop_by_hop_options: None,
+            destination_options: None,
+            routing: None,
+            fragment: None,
+            auth: None,
+        }
+        .is_fragmenting_payload());
 
         // non fragmenting frag header
-        assert_eq!(
-            false,
-            Ipv6Extensions {
-                hop_by_hop_options: None,
-                destination_options: None,
-                routing: None,
-                fragment: Some(Ipv6FragmentHeader::new(
-                    ip_number::UDP,
-                    IpFragOffset::ZERO,
-                    false,
-                    0
-                )),
-                auth: None,
-            }
-            .is_fragmenting_payload()
-        );
+        assert!(!Ipv6Extensions {
+            hop_by_hop_options: None,
+            destination_options: None,
+            routing: None,
+            fragment: Some(Ipv6FragmentHeader::new(
+                ip_number::UDP,
+                IpFragOffset::ZERO,
+                false,
+                0
+            )),
+            auth: None,
+        }
+        .is_fragmenting_payload());
 
         // fragmenting frag header
         assert!(Ipv6Extensions {
@@ -2554,82 +2544,66 @@ mod test {
         .is_empty());
 
         // hop_by_hop_options
-        assert_eq!(
-            false,
-            Ipv6Extensions {
-                hop_by_hop_options: Some(
-                    Ipv6RawExtHeader::new_raw(ip_number::UDP, &[1, 2, 3, 4, 5, 6]).unwrap()
-                ),
-                destination_options: None,
-                routing: None,
-                fragment: None,
-                auth: None,
-            }
-            .is_empty()
-        );
+        assert!(!Ipv6Extensions {
+            hop_by_hop_options: Some(
+                Ipv6RawExtHeader::new_raw(ip_number::UDP, &[1, 2, 3, 4, 5, 6]).unwrap()
+            ),
+            destination_options: None,
+            routing: None,
+            fragment: None,
+            auth: None,
+        }
+        .is_empty());
 
         // destination_options
-        assert_eq!(
-            false,
-            Ipv6Extensions {
-                hop_by_hop_options: None,
-                destination_options: Some(
-                    Ipv6RawExtHeader::new_raw(ip_number::UDP, &[1, 2, 3, 4, 5, 6]).unwrap()
-                ),
-                routing: None,
-                fragment: None,
-                auth: None,
-            }
-            .is_empty()
-        );
+        assert!(!Ipv6Extensions {
+            hop_by_hop_options: None,
+            destination_options: Some(
+                Ipv6RawExtHeader::new_raw(ip_number::UDP, &[1, 2, 3, 4, 5, 6]).unwrap()
+            ),
+            routing: None,
+            fragment: None,
+            auth: None,
+        }
+        .is_empty());
 
         // routing
-        assert_eq!(
-            false,
-            Ipv6Extensions {
-                hop_by_hop_options: None,
-                destination_options: None,
-                routing: Some(Ipv6RoutingExtensions {
-                    routing: Ipv6RawExtHeader::new_raw(ip_number::UDP, &[1, 2, 3, 4, 5, 6])
-                        .unwrap(),
-                    final_destination_options: None,
-                }),
-                fragment: None,
-                auth: None,
-            }
-            .is_empty()
-        );
+        assert!(!Ipv6Extensions {
+            hop_by_hop_options: None,
+            destination_options: None,
+            routing: Some(Ipv6RoutingExtensions {
+                routing: Ipv6RawExtHeader::new_raw(ip_number::UDP, &[1, 2, 3, 4, 5, 6]).unwrap(),
+                final_destination_options: None,
+            }),
+            fragment: None,
+            auth: None,
+        }
+        .is_empty());
 
         // fragment
-        assert_eq!(
-            false,
-            Ipv6Extensions {
-                hop_by_hop_options: None,
-                destination_options: None,
-                routing: None,
-                fragment: Some(Ipv6FragmentHeader::new(
-                    ip_number::UDP,
-                    IpFragOffset::ZERO,
-                    true,
-                    0
-                )),
-                auth: None,
-            }
-            .is_empty()
-        );
+        assert!(!Ipv6Extensions {
+            hop_by_hop_options: None,
+            destination_options: None,
+            routing: None,
+            fragment: Some(Ipv6FragmentHeader::new(
+                ip_number::UDP,
+                IpFragOffset::ZERO,
+                true,
+                0
+            )),
+            auth: None,
+        }
+        .is_empty());
 
         // auth
-        assert_eq!(
-            false,
-            Ipv6Extensions {
-                hop_by_hop_options: None,
-                destination_options: None,
-                routing: None,
-                fragment: None,
-                auth: Some(IpAuthHeader::new(ip_number::UDP, 0, 0, &[]).unwrap()),
-            }
-            .is_empty()
-        );
+        assert!(!Ipv6Extensions {
+            hop_by_hop_options: None,
+            destination_options: None,
+            routing: None,
+            fragment: None,
+            auth: Some(IpAuthHeader::new(ip_number::UDP, 0, 0, &[]).unwrap()),
+        }
+        .is_empty());
     }
 
     #[test]

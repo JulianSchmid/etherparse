@@ -114,7 +114,6 @@ impl MembershipQueryWithSourcesHeader {
 #[cfg(test)]
 mod test {
     use super::*;
-    use alloc::format;
     use proptest::prelude::*;
 
     proptest! {

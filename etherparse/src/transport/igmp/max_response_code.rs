@@ -42,7 +42,6 @@ impl MaxResponseCode {
 mod tests {
     use super::*;
     use proptest::prelude::*;
-    use std::format;
 
     proptest! {
         #[test]

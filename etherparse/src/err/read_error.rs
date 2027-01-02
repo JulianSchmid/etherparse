@@ -531,7 +531,7 @@ mod tests {
         }
         // io handled separately as source points to the underlying type
         {
-            let io_error = || std::io::Error::new(std::io::ErrorKind::Other, "some error");
+            let io_error = || std::io::Error::other("some error");
             assert_eq!(
                 format!("Io({:?})", io_error()),
                 format!("{:?}", Io(io_error()))
@@ -569,7 +569,7 @@ mod tests {
         }
         // io handled separately as source points to the underlying type
         {
-            let io_error = || std::io::Error::new(std::io::ErrorKind::Other, "some error");
+            let io_error = || std::io::Error::other("some error");
             assert_eq!(format!("{}", io_error()), format!("{}", Io(io_error())));
             assert!(Io(io_error()).source().is_some());
         }
@@ -578,7 +578,7 @@ mod tests {
     #[test]
     fn accessors() {
         use ReadError::*;
-        let io_error = || std::io::Error::new(std::io::ErrorKind::Other, "some error");
+        let io_error = || std::io::Error::other("some error");
         let len_error = || LenError {
             required_len: 0,
             len: 0,
@@ -652,8 +652,7 @@ mod tests {
 
     #[test]
     fn from() {
-        let io_error =
-            || -> std::io::Error { std::io::Error::new(std::io::ErrorKind::Other, "some error") };
+        let io_error = || -> std::io::Error { std::io::Error::other("some error") };
         let len_error = || -> LenError {
             LenError {
                 required_len: 0,

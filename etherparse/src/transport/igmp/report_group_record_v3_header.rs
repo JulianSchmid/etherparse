@@ -119,7 +119,7 @@ impl ReportGroupRecordV3Header {
 #[cfg(test)]
 mod test {
     use super::*;
-    use alloc::{format, vec, vec::Vec};
+    use alloc::{vec, vec::Vec};
     use proptest::prelude::*;
 
     #[test]
@@ -246,7 +246,7 @@ mod test {
             {
                 let bytes = original.to_bytes();
                 let (parsed, rest) = ReportGroupRecordV3Header::from_slice(&bytes).unwrap();
-                prop_assert_eq!(parsed, original.clone());
+                prop_assert_eq!(parsed, original);
                 prop_assert!(rest.is_empty());
             }
 

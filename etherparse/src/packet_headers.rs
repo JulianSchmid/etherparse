@@ -922,7 +922,7 @@ mod test {
                     layer: err_layer,
                     layer_start_offset: base_len,
                 };
-                from_slice_assert_err(&test, &data[..base_len + len], SliceError::Len(err.clone()));
+                from_slice_assert_err(test, &data[..base_len + len], SliceError::Len(err.clone()));
             }
         };
 
@@ -932,10 +932,10 @@ mod test {
 
                 // inject bad version id
                 let macsec_offset = data.len() - last.header_len();
-                data[macsec_offset] = data[macsec_offset] | 0b1000_0000;
+                data[macsec_offset] |= 0b1000_0000;
 
                 from_slice_assert_err(
-                    &test,
+                    test,
                     &data,
                     SliceError::Macsec(err::macsec::HeaderError::UnexpectedVersion),
                 );
@@ -1055,7 +1055,7 @@ mod test {
                     let ipv4_offset = data.len() - ipv4.header_len();
 
                     // set the ihl to 0 to trigger a content error
-                    data[ipv4_offset] = 0b1111_0000 & data[ipv4_offset];
+                    data[ipv4_offset] &= 0b1111_0000;
 
                     from_slice_assert_err(
                         &test,
@@ -1098,7 +1098,7 @@ mod test {
                 for len in 0..auth.header_len() {
                     // set payload length
                     let mut test = test.clone();
-                    test.set_payload_len_ip(-1 * (auth.header_len() as isize) + (len as isize));
+                    test.set_payload_len_ip(-(auth.header_len() as isize) + (len as isize));
                     test.set_payload_len_link_ext(
                         test.net.as_ref().map(|v| v.header_len()).unwrap_or(0) + len
                             - auth.header_len(),
@@ -1201,7 +1201,7 @@ mod test {
 
                     // inject an invalid ip version
                     let base_len = data.len() - ipv6.header_len();
-                    data[base_len] = data[base_len] & 0b0000_1111;
+                    data[base_len] &= 0b0000_1111;
 
                     from_slice_assert_err(
                         &test,
@@ -1235,11 +1235,10 @@ mod test {
                         ipv6.next_header = ip_number::IPV6_FRAG;
                         ipv6
                     },
-                    {
-                        let mut exts: Ipv6Extensions = Default::default();
-                        exts.fragment = Some(frag.clone());
-                        exts.auth = Some(auth.clone());
-                        exts
+                    Ipv6Extensions {
+                        fragment: Some(frag.clone()),
+                        auth: Some(auth.clone()),
+                        ..Default::default()
                     },
                 ));
                 test.set_payload_len(0);
@@ -1251,7 +1250,7 @@ mod test {
                 for len in 0..auth.header_len() {
                     // set payload length
                     let mut test = test.clone();
-                    test.set_payload_len_ip(-1 * (auth.header_len() as isize) + (len as isize));
+                    test.set_payload_len_ip(-(auth.header_len() as isize) + (len as isize));
                     test.set_payload_len_link_ext(
                         test.net.as_ref().map(|v| v.header_len()).unwrap_or(0) + len
                             - auth.header_len(),
@@ -1454,7 +1453,7 @@ mod test {
                 // error can only occur if ip does not fragment the packet
                 if false == test.is_ip_payload_fragmented() {
                     // length error
-                    for len in 0..(tcp.header_len() as usize) {
+                    for len in 0..tcp.header_len() {
                         // set payload length
                         let mut test = test.clone();
                         test.set_payload_len_ip(len as isize);
@@ -1463,10 +1462,10 @@ mod test {
                         );
 
                         let data = test.to_vec(&[]);
-                        let base_len = test.len(&[]) - (tcp.header_len() as usize);
+                        let base_len = test.len(&[]) - tcp.header_len();
 
                         let err = LenError {
-                            required_len: tcp.header_len() as usize,
+                            required_len: tcp.header_len(),
                             len,
                             len_source: match test.net.as_ref().unwrap() {
                                 NetHeaders::Ipv4(_, _) => LenSource::Ipv4HeaderTotalLen,
@@ -1486,10 +1485,10 @@ mod test {
                     // content error
                     {
                         let mut data = test.to_vec(&[]);
-                        let base_len = test.len(&[]) - (tcp.header_len() as usize);
+                        let base_len = test.len(&[]) - tcp.header_len();
 
                         // set data offset to 0 to trigger an error
-                        data[base_len + 12] = data[base_len + 12] & 0b0000_1111;
+                        data[base_len + 12] &= 0b0000_1111;
 
                         let err = err::tcp::HeaderError::DataOffsetTooSmall { data_offset: 0 };
                         from_slice_assert_err(&test, &data, SliceError::Tcp(err.clone()));
@@ -1726,7 +1725,7 @@ mod test {
             for ether_type in ether_types {
                 assert_eq!(
                     err.clone(),
-                    PacketHeaders::from_ether_type(*ether_type, &data).unwrap_err()
+                    PacketHeaders::from_ether_type(*ether_type, data).unwrap_err()
                 );
             }
         }
@@ -1739,7 +1738,7 @@ mod test {
                         NetHeaders::Ipv6(_, _) => ether_type::IPV6,
                         NetHeaders::Arp(_) => ether_type::ARP,
                     },
-                    &data,
+                    data,
                 )
                 .unwrap_err();
                 assert_eq!(err, err.clone());
@@ -1750,7 +1749,7 @@ mod test {
             && test.link_exts.is_empty()
             && test.net.as_ref().map(|v| v.is_ip()).unwrap_or(false)
         {
-            assert_eq!(err, PacketHeaders::from_ip_slice(&data).unwrap_err());
+            assert_eq!(err, PacketHeaders::from_ip_slice(data).unwrap_err());
         }
     }
 }
