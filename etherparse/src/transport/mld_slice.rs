@@ -12,52 +12,22 @@ use crate::{mld::*, *};
 ///
 /// # Decoding an MLD message
 ///
-/// MLD is carried within ICMPv6, so an MLD message is decoded from an
-/// already parsed [`Icmpv6Slice`]: the ICMPv6 layer owns the type byte, the
-/// checksum and bytes 4-7, and [`Icmpv6Slice::payload`] holds everything
-/// from byte 8 onwards. All three parts are needed, because the fields at
-/// bytes 4-7 are MLD fields (`Maximum Response Delay`/`Maximum Response
-/// Code` for queries, `Flags` & `Nr of Mcast Address Records` for the
-/// MLDv2 report).
+/// Use [`Icmpv6Slice::mld`] to decode MLD from an ICMPv6 packet. It returns
+/// `Ok(None)` for other ICMPv6 types. Check the checksum separately with
+/// [`Icmpv6Slice::is_checksum_valid`].
 ///
 /// ```
-/// use etherparse::{Icmpv6Slice, MldSlice, icmpv6, mld};
+/// use etherparse::{Icmpv6Slice, MldSlice};
 ///
-/// # // MLDv1 multicast listener report for ff02::1
-/// # let mut bytes = [0u8; 24];
-/// # bytes[0] = icmpv6::TYPE_MULTICAST_LISTENER_REPORT;
-/// # bytes[8] = 0xff;
-/// # bytes[9] = 0x02;
-/// # bytes[23] = 1;
-/// # let icmpv6_bytes = &bytes[..];
-/// let icmpv6 = Icmpv6Slice::from_slice(icmpv6_bytes).unwrap();
-///
-/// // the checksum is part of the ICMPv6 layer and should be verified there
-/// // (`icmpv6.is_checksum_valid(source_ip, destination_ip)`).
-///
-/// // MLD message types are ICMPv6 message types
-/// match icmpv6.type_u8() {
-///     icmpv6::TYPE_MULTICAST_LISTENER_QUERY
-///     | icmpv6::TYPE_MULTICAST_LISTENER_REPORT
-///     | icmpv6::TYPE_MULTICAST_LISTENER_REDUCTION
-///     | mld::MLDV2_TYPE_MULTICAST_LISTENER_REPORT => {
-///         let mld = MldSlice::from_slice(
-///             icmpv6.type_u8(),
-///             icmpv6.bytes5to8(),
-///             icmpv6.payload(),
-///         ).unwrap();
-///
-///         match mld {
-///             MldSlice::MulticastListenerReportV1(report) => {
-///                 assert_eq!(
-///                     report.multicast_address().octets,
-///                     [0xff, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-///                 );
-///             }
-///             _ => {}
-///         }
-///     }
-///     _ => {}
+/// // MLDv1 Report for ff02::1234 (checksum omitted here).
+/// let bytes = [
+///     131, 0, 0, 0, 0, 0, 0, 0,
+///     0xff, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x12, 0x34,
+/// ];
+/// let icmpv6 = Icmpv6Slice::from_slice(&bytes).unwrap();
+/// if let Some(MldSlice::MulticastListenerReportV1(report)) = icmpv6.mld().unwrap() {
+///     let group = core::net::Ipv6Addr::from(report.multicast_address());
+///     assert_eq!(group, "ff02::1234".parse::<core::net::Ipv6Addr>().unwrap());
 /// }
 /// ```
 ///
@@ -94,13 +64,16 @@ pub enum MldSlice<'a> {
     /// Multicast Listener Done message (MLDv1, type `132`).
     MulticastListenerDone(MulticastListenerDoneSlice<'a>),
 
-    /// Unknown type of MLD message.
+    /// The ICMPv6 type is not recognized as MLD.
     Unknown(MldUnknownSlice<'a>),
 }
 
 impl<'a> MldSlice<'a> {
     /// Creates a slice containing an MLD message from the parts of an
-    /// ICMPv6 message.
+    /// ICMPv6 message. This preserves unrecognized ICMPv6 types as
+    /// [`MldSlice::Unknown`], including messages unrelated to MLD.
+    /// Prefer [`Icmpv6Slice::mld`] when the full ICMPv6 message is available.
+    /// Length errors here are relative to the supplied payload.
     ///
     /// * `type_u8` is the ICMPv6 type byte ([`Icmpv6Slice::type_u8`]).
     /// * `bytes5to8` are bytes 4-7 of the ICMPv6 header
@@ -1020,6 +993,28 @@ mod test {
         );
     }
 
+    #[test]
+    fn icmpv6_mld_distinguishes_unrelated_and_truncated_messages() {
+        for ty in 0..=u8::MAX {
+            let bytes = [ty, 0, 0, 0, 0, 0, 0, 0];
+            let result = Icmpv6Slice::from_slice(&bytes).unwrap().mld();
+            match ty {
+                130..=132 => {
+                    let err = result.unwrap_err();
+                    assert_eq!(err.layer, err::Layer::Mld);
+                    assert_eq!(err.layer_start_offset, 8);
+                    assert_eq!(err.len, 0);
+                    assert_eq!(err.required_len, 16);
+                }
+                143 => assert!(matches!(
+                    result,
+                    Ok(Some(MldSlice::MulticastListenerReportV2(_)))
+                )),
+                _ => assert_eq!(result, Ok(None)),
+            }
+        }
+    }
+
     /// Decoding an MLD message out of an `Icmpv6Slice` must work for every
     /// message type, and the slice accessors must agree with the ICMPv6
     /// ones.
@@ -1069,6 +1064,11 @@ mod test {
             let mld = MldSlice::from_slice(icmpv6.type_u8(), icmpv6.bytes5to8(), icmpv6.payload())
                 .unwrap();
 
+            if type_u8 == 0xfe {
+                assert_eq!(icmpv6.mld(), Ok(None));
+            } else {
+                assert_eq!(icmpv6.mld().unwrap().as_ref(), Some(&mld));
+            }
             assert_eq!(mld.type_u8(), icmpv6.type_u8());
             assert_eq!(mld.bytes5to8(), icmpv6.bytes5to8());
             assert_eq!(mld.slice(), icmpv6.payload());

@@ -1,4 +1,4 @@
-/// Unknown MLD header with an, to etherparse, unknown type id.
+/// Header fields of an ICMPv6 message whose type is not recognized as MLD.
 ///
 /// ```text
 /// 0                   1                   2                   3

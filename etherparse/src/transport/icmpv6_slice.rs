@@ -202,6 +202,26 @@ impl<'a> Icmpv6Slice<'a> {
         unsafe { core::slice::from_raw_parts(self.slice.as_ptr().add(8), self.slice.len() - 8) }
     }
 
+    /// Decodes a Multicast Listener Discovery message, returning `Ok(None)`
+    /// for other ICMPv6 types. Use the exact ICMPv6 message length because
+    /// it distinguishes MLDv1 from MLDv2 queries. Check the checksum separately
+    /// with [`Self::is_checksum_valid`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a length error for a truncated MLD payload or an invalid query
+    /// length. The offset is relative to the start of this ICMPv6 message.
+    /// MLDv2 report records are checked lazily during iteration.
+    #[inline]
+    pub fn mld(&self) -> Result<Option<MldSlice<'a>>, err::LenError> {
+        let message = MldSlice::from_slice(self.type_u8(), self.bytes5to8(), self.payload())
+            .map_err(|err| err.add_offset(self.header_len()))?;
+        Ok(match message {
+            MldSlice::Unknown(_) => None,
+            mld => Some(mld),
+        })
+    }
+
     /// Returns the structured payload of the ICMPv6 message if this type is supported.
     #[inline]
     pub fn payload_slice(&self) -> Result<icmpv6::Icmpv6PayloadSlice<'a>, err::LenError> {

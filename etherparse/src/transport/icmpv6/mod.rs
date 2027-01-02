@@ -102,6 +102,9 @@ pub const TYPE_INVERSE_NEIGHBOR_DISCOVERY_SOLICITATION: u8 = 141;
 /// ICMPv6 type value indicating a "Inverse Neighbor Discovery Advertisement" message.
 pub const TYPE_INVERSE_NEIGHBOR_DISCOVERY_ADVERTISEMENT: u8 = 142;
 
+/// ICMPv6 type value indicating a "Version 2 Multicast Listener Report" message.
+pub const TYPE_MULTICAST_LISTENER_REPORT_V2: u8 = 143;
+
 /// ICMPv6 type value indicating a "Extended Echo Request" message.
 pub const TYPE_EXT_ECHO_REQUEST: u8 = 160;
 
@@ -194,6 +197,7 @@ mod test {
         assert_eq!(138, TYPE_ROUTER_RENUMBERING);
         assert_eq!(141, TYPE_INVERSE_NEIGHBOR_DISCOVERY_SOLICITATION);
         assert_eq!(142, TYPE_INVERSE_NEIGHBOR_DISCOVERY_ADVERTISEMENT);
+        assert_eq!(143, TYPE_MULTICAST_LISTENER_REPORT_V2);
         assert_eq!(160, TYPE_EXT_ECHO_REQUEST);
         assert_eq!(161, TYPE_EXT_ECHO_REPLY);
 

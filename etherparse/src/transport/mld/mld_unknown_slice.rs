@@ -1,7 +1,6 @@
 use crate::mld::*;
 
-/// Zero-copy slice of the ICMPv6 payload of an MLD message with a type
-/// unknown to etherparse.
+/// ICMPv6 payload with a type that is not recognized as MLD.
 ///
 /// See [`UnknownHeader`] for the field layout.
 #[derive(Clone, Debug, Eq, PartialEq)]

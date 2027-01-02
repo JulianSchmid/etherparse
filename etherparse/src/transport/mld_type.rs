@@ -18,6 +18,6 @@ pub enum MldType {
     /// Multicast Listener Done message type (introduced in MLDv1, type = 132).
     MulticastListenerDone(mld::MulticastListenerDoneType),
 
-    /// Unknown type of MLD message.
+    /// The ICMPv6 type is not recognized as MLD.
     Unknown(mld::UnknownHeader),
 }

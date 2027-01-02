@@ -53,16 +53,17 @@ mod unknown_header;
 pub use unknown_header::*;
 
 /// "Multicast Listener Query" message type (same in MLDv1 & MLDv2).
-pub const MLD_TYPE_MULTICAST_LISTENER_QUERY: u8 = 130;
+pub const MLD_TYPE_MULTICAST_LISTENER_QUERY: u8 = crate::icmpv6::TYPE_MULTICAST_LISTENER_QUERY;
 
 /// MLDv1 "Multicast Listener Report" message type.
-pub const MLDV1_TYPE_MULTICAST_LISTENER_REPORT: u8 = 131;
+pub const MLDV1_TYPE_MULTICAST_LISTENER_REPORT: u8 = crate::icmpv6::TYPE_MULTICAST_LISTENER_REPORT;
 
 /// MLDv1 "Multicast Listener Done" message type.
-pub const MLDV1_TYPE_MULTICAST_LISTENER_DONE: u8 = 132;
+pub const MLDV1_TYPE_MULTICAST_LISTENER_DONE: u8 = crate::icmpv6::TYPE_MULTICAST_LISTENER_REDUCTION;
 
 /// MLDv2 "Version 2 Multicast Listener Report" message type.
-pub const MLDV2_TYPE_MULTICAST_LISTENER_REPORT: u8 = 143;
+pub const MLDV2_TYPE_MULTICAST_LISTENER_REPORT: u8 =
+    crate::icmpv6::TYPE_MULTICAST_LISTENER_REPORT_V2;
 
 #[cfg(test)]
 mod test {
@@ -76,24 +77,5 @@ mod test {
         assert_eq!(131, MLDV1_TYPE_MULTICAST_LISTENER_REPORT);
         assert_eq!(132, MLDV1_TYPE_MULTICAST_LISTENER_DONE);
         assert_eq!(143, MLDV2_TYPE_MULTICAST_LISTENER_REPORT);
-    }
-
-    /// The MLD message types are ICMPv6 message types, so they must
-    /// match the corresponding `crate::icmpv6` constants.
-    #[test]
-    fn constants_match_icmpv6() {
-        use crate::icmpv6;
-        assert_eq!(
-            icmpv6::TYPE_MULTICAST_LISTENER_QUERY,
-            MLD_TYPE_MULTICAST_LISTENER_QUERY
-        );
-        assert_eq!(
-            icmpv6::TYPE_MULTICAST_LISTENER_REPORT,
-            MLDV1_TYPE_MULTICAST_LISTENER_REPORT
-        );
-        assert_eq!(
-            icmpv6::TYPE_MULTICAST_LISTENER_REDUCTION,
-            MLDV1_TYPE_MULTICAST_LISTENER_DONE
-        );
     }
 }
