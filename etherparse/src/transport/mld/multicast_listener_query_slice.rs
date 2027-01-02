@@ -82,7 +82,11 @@ impl<'a> MulticastListenerQuerySlice<'a> {
     /// because only a 24-byte message is classified as an MLDv1 query.
     #[inline]
     pub fn payload(&self) -> &'a [u8] {
-        &self.slice[MulticastListenerQueryType::PAYLOAD_LEN..]
+        let start = MulticastListenerQueryType::PAYLOAD_LEN;
+        // SAFETY: from_slice_unchecked requires at least PAYLOAD_LEN bytes.
+        unsafe {
+            core::slice::from_raw_parts(self.slice.as_ptr().add(start), self.slice.len() - start)
+        }
     }
 
     /// Returns the slice containing the ICMPv6 payload of the MLD message.

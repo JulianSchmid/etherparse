@@ -186,7 +186,11 @@ impl<'a> MulticastListenerQueryWithSourcesSlice<'a> {
     /// consecutive bytes are one IPv6 source address).
     #[inline]
     pub fn source_addrs_bytes(&self) -> &'a [u8] {
-        &self.payload()[..usize::from(self.num_of_sources()) * 16]
+        let payload = self.payload();
+        let len = usize::from(self.num_of_sources()) * 16;
+        // SAFETY: from_slice_unchecked requires all declared source
+        // addresses to fit in the payload after the fixed fields.
+        unsafe { core::slice::from_raw_parts(payload.as_ptr(), len) }
     }
 
     /// Returns an iterator over the source addresses as `[u8; 16]` arrays.
@@ -203,7 +207,11 @@ impl<'a> MulticastListenerQueryWithSourcesSlice<'a> {
     /// These may contain extension TLVs and are returned without validation.
     #[inline]
     pub fn additional_data(&self) -> &'a [u8] {
-        &self.payload()[self.source_addrs_bytes().len()..]
+        let payload = self.payload();
+        let start = usize::from(self.num_of_sources()) * 16;
+        // SAFETY: The constructor guarantees the source list fits, so
+        // start is at or before the end of the payload.
+        unsafe { core::slice::from_raw_parts(payload.as_ptr().add(start), payload.len() - start) }
     }
 
     /// Returns the source address list followed by any Additional Data.

@@ -89,12 +89,9 @@ impl<'a> MulticastAddressRecordSlice<'a> {
             });
         }
 
-        Ok((
-            MulticastAddressRecordSlice {
-                slice: &slice[..record_len],
-            },
-            &slice[record_len..],
-        ))
+        // SAFETY: The check above guarantees record_len <= slice.len().
+        let (record, rest) = unsafe { slice.split_at_unchecked(record_len) };
+        Ok((MulticastAddressRecordSlice { slice: record }, rest))
     }
 
     /// Decode the fixed header into a [`MulticastAddressRecordHeader`].
@@ -142,8 +139,10 @@ impl<'a> MulticastAddressRecordSlice<'a> {
     #[inline]
     pub fn source_addrs_bytes(&self) -> &'a [u8] {
         let start = MulticastAddressRecordHeader::LEN;
-        let end = self.slice.len() - usize::from(self.aux_data_len()) * 4;
-        &self.slice[start..end]
+        let len = usize::from(self.num_of_sources()) * 16;
+        // SAFETY: from_slice verified that the header and all declared
+        // source addresses fit in this record, including on 16-bit targets.
+        unsafe { core::slice::from_raw_parts(self.slice.as_ptr().add(start), len) }
     }
 
     /// Returns an iterator over the source addresses as `[u8; 16]` arrays.
@@ -160,7 +159,10 @@ impl<'a> MulticastAddressRecordSlice<'a> {
     #[inline]
     pub fn aux_data(&self) -> &'a [u8] {
         let len = usize::from(self.aux_data_len()) * 4;
-        &self.slice[self.slice.len() - len..]
+        let start = self.slice.len() - len;
+        // SAFETY: from_slice trims the record to its validated length,
+        // including exactly len bytes of auxiliary data at the end.
+        unsafe { core::slice::from_raw_parts(self.slice.as_ptr().add(start), len) }
     }
 
     /// Returns the full slice of this multicast address record.
