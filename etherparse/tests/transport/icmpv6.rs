@@ -96,6 +96,50 @@ mod regression {
     }
 
     #[test]
+    fn mld_query_version_uses_the_ipv6_payload_boundary() {
+        // The same eight trailing bytes are either capture padding after an
+        // MLDv1 query or the end of an MLDv2 query with a No-op extension.
+        let mut packet = [
+            0x60, 0, 0, 0, 0, 32, 0, 1, // IPv6, 32 payload bytes, Hop-by-Hop, Hop Limit 1
+            0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, // fe80::1
+            0xff, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, // ff02::1
+            58, 0, 5, 2, 0, 0, 1, 0, // ICMPv6, Router Alert, PadN
+            130, 0, 0x59, 0x17, 0x27, 0x10, 0, 0, // Query, 10000 ms
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // general query
+            0x82, 128, 0, 0, 0, 0, 0, 0,
+        ];
+
+        fn decode(packet: &[u8]) -> MldSlice<'_> {
+            let Some(TransportSlice::Icmpv6(icmp)) =
+                SlicedPacket::from_ip(packet).unwrap().transport
+            else {
+                panic!("expected ICMPv6")
+            };
+            assert!(icmp.is_checksum_valid(
+                packet[8..24].try_into().unwrap(),
+                packet[24..40].try_into().unwrap(),
+            ));
+            icmp.mld().unwrap().unwrap()
+        }
+
+        let MldSlice::MulticastListenerQuery(v1) = decode(&packet) else {
+            panic!("expected MLDv1 query")
+        };
+        assert_eq!(v1.max_response_delay(), 10_000);
+        assert!(v1.payload().is_empty());
+
+        packet[5] = 40;
+        packet[50..52].copy_from_slice(&0xd68eu16.to_be_bytes());
+        let MldSlice::MulticastListenerQueryWithSources(v2) = decode(&packet) else {
+            panic!("expected MLDv2 query")
+        };
+        assert!(v2.extension_flag());
+        assert_eq!(v2.query_interval_secs(), 128);
+        assert_eq!(v2.source_addresses().len(), 0);
+        assert_eq!(v2.additional_data(), &[0; 4]);
+    }
+
+    #[test]
     fn echo_request_slice() {
         let echo = SlicedPacket::from_ethernet(&ICMP6_ECHO_REQUEST_BYTES).unwrap();
         use TransportSlice::*;
