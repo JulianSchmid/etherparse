@@ -50,6 +50,30 @@ impl MembershipReportV3Header {
     /// Number of bytes/octets an [`MembershipReportV3Header`] takes up in serialized form.
     pub const LEN: usize = 8;
 
-    /// Mask of "extension" flag in `MembershipReportV3Header::flags[0]`.
-    pub const FLAGS_0_EXTENSION_MASK: u8 = 0b0000_0001;
+    /// Mask for the Extension flag (E), the most significant bit of `flags[0]`
+    /// (RFC 9279, Section 3.4 and RFC 9778, Section 2.3).
+    pub const FLAGS_0_EXTENSION_MASK: u8 = 0b1000_0000;
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::{IgmpHeader, IgmpType};
+
+    #[test]
+    fn extension_mask() {
+        fn has_extension(bytes: &[u8]) -> bool {
+            let (header, _) = IgmpHeader::from_slice(bytes).unwrap();
+            let IgmpType::MembershipReportV3(report) = header.igmp_type else {
+                panic!("expected MembershipReportV3");
+            };
+            report.flags[0] & MembershipReportV3Header::FLAGS_0_EXTENSION_MASK != 0
+        }
+
+        // Report with a zero-length No-op TLV (RFC 9279, Section 4).
+        let extended = [0x22, 0, 0x5d, 0xff, 0x80, 0, 0, 0, 0, 0, 0, 0];
+        let unassigned = [0x22, 0, 0xdc, 0xff, 0x01, 0, 0, 0];
+        assert!(has_extension(&extended));
+        assert!(!has_extension(&unassigned));
+    }
 }
